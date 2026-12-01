@@ -205,6 +205,55 @@
     .menu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 10px; border-radius: 10px; font-weight: 600; }
     .menu button:active { background: #f0f1f5; }
     .ptr { text-align: center; font-size: 12.5px; color: var(--ne-muted); height: 0; overflow: hidden; transition: height .15s; }
+
+    /* Aufgabe anlegen: Lead-Auswahl */
+    .picked { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .picked:empty { display: none; }
+    .pick-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--ne-accent-soft); border-radius: 999px; padding: 5px 6px 5px 12px; font-size: 13.5px; font-weight: 700; }
+    .pick-chip button { border: none; background: rgba(10,10,10,.08); width: 22px; height: 22px; border-radius: 50%; font-size: 14px; line-height: 1; padding: 0; }
+    .pick-results { display: flex; flex-direction: column; margin-top: 6px; }
+    .pick-results:empty { display: none; }
+    .pick-row { text-align: left; border: 1px solid var(--ne-border); background: var(--ne-surface); border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; }
+    .pick-row .lead-sub { font-size: 12.5px; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0 !important; }
+    .btn.small { padding: 7px 12px; font-size: 13px; }
+    .kv dd a.maplink { font-weight: 700; text-decoration: underline; text-decoration-color: var(--ne-accent); text-underline-offset: 2px; }
+
+    /* Karte */
+    .seg { display: flex; background: #eceef4; border-radius: 12px; padding: 3px; }
+    .seg-btn { flex: 1; border: none; background: transparent; padding: 8px 6px; border-radius: 10px; font-weight: 700; font-size: 14px; color: var(--ne-muted); }
+    .seg-btn.active { background: var(--ne-surface); color: var(--ne-text); box-shadow: 0 1px 3px rgba(10,10,10,.12); }
+    .near { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin-top: 6px; }
+    .near .map-city { grid-column: 1 / -1; }
+    .near .near-me { padding: 10px 12px; font-size: 14.5px; white-space: nowrap; }
+    .near .near-me.on { background: var(--ne-text); color: #fff; }
+    .map-city { flex: 1; min-width: 0; border: 1px solid var(--ne-border); border-radius: var(--ne-radius); padding: 10px 12px; font-size: 16px; background: var(--ne-surface); outline: none; }
+    .map-city:focus { border-color: var(--ne-accent); box-shadow: 0 0 0 3px var(--ne-accent-soft); }
+    #mapRadius { border: 1px solid var(--ne-border); border-radius: var(--ne-radius); padding: 10px 6px; font-size: 15px; background: var(--ne-surface); flex-shrink: 0; }
+    .map-msg { min-height: 18px; margin: 6px 2px; }
+    .map-msg.err { color: var(--ne-danger); font-weight: 600; }
+    .map-wrap { overflow: hidden; position: relative; isolation: isolate; border-radius: 16px; }
+    .map-view { height: 52vh; min-height: 300px; background: #eef2f8; }
+    .map-view.leaflet-container { font: inherit; }
+    .map-tiles { filter: grayscale(1) brightness(1.04) contrast(.92); }
+    .map-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--ne-muted); font-size: 14px; }
+    .m-icon { background: none; border: none; }
+    .m-pin { border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 11.5px; font-weight: 800; text-shadow: 0 0 2px rgba(0,0,0,.35); }
+    .m-pin.light { color: var(--ne-text); text-shadow: none; }
+    .m-pin.cluster { box-shadow: 0 0 0 4px rgba(255,255,255,.75), 0 0 0 5px rgba(10,10,10,.18), 0 2px 6px rgba(0,0,0,.2); }
+    .m-me { width: 16px; height: 16px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(37,99,235,.35); }
+    .map-panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 14px 2px 8px; }
+    .map-panel-head h2 { font-size: 17px; margin: 0; font-weight: 800; }
+    .linkbtn { border: none; background: none; color: #0056a7; font-weight: 700; font-size: 13.5px; padding: 4px 0; text-decoration: underline; text-underline-offset: 2px; }
+    .place { margin-bottom: 14px; }
+    .place-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-weight: 800; font-size: 15px; margin: 0 2px 6px; }
+    .place-h small { font-weight: 600; color: var(--ne-muted); font-size: 12.5px; }
+    .km { font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #0056a7; color: #fff; }
+    .km.zero { background: var(--ne-accent); color: var(--ne-text); }
+    .lead-row.compact { padding: 9px 12px; }
+    .lead-row.compact .initials { width: 34px; height: 34px; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -274,8 +323,35 @@
       <section id="tab-tasks" class="hidden">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div class="toggle"><button class="switch on" id="mineSwitch" aria-label="Nur meine Aufgaben"></button>Nur meine Aufgaben</div>
+          <button class="btn" id="newTaskBtn" style="padding:8px 14px;font-size:13.5px">＋ Neue Aufgabe</button>
         </div>
         <div id="taskList"><div class="spinner"></div></div>
+      </section>
+
+      <section id="tab-map" class="hidden">
+        <div class="seg" role="group" aria-label="Angezeigter Ort">
+          <button class="seg-btn active" data-mode="hq">Firmensitz</button>
+          <button class="seg-btn" data-mode="home">Wohnort</button>
+        </div>
+        <div class="chips" id="mapChips">
+          <button class="chip active" data-f="all">Alle</button>
+          <button class="chip" data-f="mine">Meine</button>
+          <button class="chip hot" data-f="hot">Hot</button>
+          <button class="chip warm" data-f="warm">Warm</button>
+          <button class="chip cold" data-f="cold">Cold</button>
+        </div>
+        <div class="near">
+          <button class="btn near-me" id="nearMeBtn" type="button">📍 In meiner Nähe</button>
+          <select id="mapRadius" aria-label="Umkreis">
+            <option value="0">nur Stadt</option><option value="10">10 km</option><option value="30">30 km</option>
+            <option value="50" selected>50 km</option><option value="100">100 km</option><option value="150">150 km</option>
+          </select>
+          <input id="mapCity" class="map-city" list="mapCities" placeholder="… oder Stadt eingeben, z. B. Hamburg" autocomplete="off" enterkeyhint="search" aria-label="Stadt">
+          <datalist id="mapCities"></datalist>
+        </div>
+        <div id="mapMsg" class="small muted map-msg"></div>
+        <div class="map-wrap card"><div id="mapView" class="map-view"></div></div>
+        <div id="mapPanel"></div>
       </section>
 
       <section id="tab-notifs" class="hidden">
@@ -288,6 +364,7 @@
 
     <nav class="tabbar">
       <button class="tab active" data-tab="leads"><span class="ico">👥</span>Leads</button>
+      <button class="tab" data-tab="map"><span class="ico">🗺️</span>Karte</button>
       <button class="tab" data-tab="tasks"><span class="ico">✅</span>Aufgaben</button>
       <button class="tab" data-tab="notifs"><span class="ico">🔔</span>Mitteilungen<span class="badge-count hidden" id="notifBadge"></span></button>
     </nav>
@@ -327,6 +404,30 @@
         </div>
         <div class="field"><label for="nNote">Erste Notiz (optional)</label><textarea id="nNote" rows="4" placeholder="z. B. Kennengelernt beim …"></textarea></div>
         <button class="btn block" type="submit" id="newSaveBtn">Lead anlegen</button>
+      </form>
+    </main>
+  </div>
+
+  <!-- Neue Aufgabe -->
+  <div id="taskSheet" class="sheet" aria-hidden="true">
+    <header class="topbar">
+      <button class="iconbtn" data-close="taskSheet" aria-label="Abbrechen">✕</button>
+      <h1>Neue Aufgabe</h1>
+    </header>
+    <main>
+      <form id="taskForm" autocomplete="off">
+        <div id="taskErr" class="err hidden"></div>
+        <div class="field"><label for="tText">Aufgabe</label><textarea id="tText" rows="3" maxlength="1000" placeholder="z. B. Angebot nachfassen"></textarea></div>
+        <div class="grid2">
+          <div class="field"><label for="tAssigned">Zuständig</label><select id="tAssigned"></select></div>
+          <div class="field"><label for="tDeadline">Fällig am</label><input id="tDeadline" type="date"></div>
+        </div>
+        <div class="field"><label for="tLeadSearch">Verknüpfte Leads</label>
+          <div id="tLeadChips" class="picked"></div>
+          <input id="tLeadSearch" type="search" placeholder="Lead suchen und hinzufügen …" autocomplete="off">
+          <div id="tLeadResults" class="pick-results"></div>
+        </div>
+        <button class="btn block" type="submit" id="taskSaveBtn">Aufgabe anlegen</button>
       </form>
     </main>
   </div>

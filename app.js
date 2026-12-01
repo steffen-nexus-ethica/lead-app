@@ -70,6 +70,19 @@
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
     return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : '';
   }
+  // Ort in der Karten-App des Handys öffnen: iPhone/iPad -> Apple Karten, sonst Google Maps.
+  var IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function placeLabel(p) { return [p.city, p.country].filter(Boolean).join(', '); }
+  function mapsUrl(p) {
+    var q = encodeURIComponent(placeLabel(p) || (p.lat + ',' + p.lon));
+    return IS_IOS ? 'https://maps.apple.com/?q=' + q + '&ll=' + p.lat + ',' + p.lon
+      : 'https://www.google.com/maps/search/?api=1&query=' + q;
+  }
+  function placeLinkHtml(p) {
+    return '<a class="maplink" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">📍 ' + esc(placeLabel(p)) + '</a>' +
+      (p.cert === 'wahrscheinlich' ? ' <span class="small muted">(wahrscheinlich)</span>' : '') +
+      (p.status === 'ki_unbestaetigt' ? ' <span class="small muted">(KI, unbestätigt)</span>' : '');
+  }
 
   // ------------------------------------------------------------------ Schnittstelle
   function call(action, args, extra) {
@@ -300,7 +313,9 @@
     var kv = [];
     if (l.Email) kv.push(['E-Mail', '<a href="mailto:' + esc(l.Email) + '">' + esc(l.Email) + '</a>']);
     if (l.Phone) kv.push(['Telefon', '<a href="tel:' + esc(phone) + '">' + esc(l.Phone) + '</a>']);
-    if (l.HomeCity) kv.push(['Wohnort', esc([l.HomeCity, l.HomeCountry].filter(Boolean).join(', '))]);
+    if (l.hq) kv.push(['Firmensitz', placeLinkHtml(l.hq)]);
+    if (l.home) kv.push(['Wohnort', placeLinkHtml(l.home)]);
+    else if (l.HomeCity) kv.push(['Wohnort', esc([l.HomeCity, l.HomeCountry].filter(Boolean).join(', '))]);
     if (l.Birthday) kv.push(['Geburtstag', esc(fmtDate(l.Birthday))]);
     kv.push(['Betreut von', esc(l.Owner || '–')]);
     if (l.ProjectName) kv.push(['Produkt/Service', esc(l.ProjectName)]);
@@ -308,12 +323,11 @@
     h += '<div class="card section"><h3>Details</h3><dl class="kv">' +
       kv.map(function (p) { return '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>'; }).join('') + '</dl></div>';
 
-    if (l.tasks && l.tasks.length) {
-      h += '<div class="card section"><h3>Aufgaben</h3>' + l.tasks.map(function (t) {
+    h += '<div class="card section"><div class="sec-head"><h3>Aufgaben</h3><button class="btn small" id="ldTaskBtn" type="button">＋ Aufgabe</button></div>' +
+      ((l.tasks && l.tasks.length) ? l.tasks.map(function (t) {
         return '<div class="comment"><div class="txt">' + (t.Status === 'Done' ? '✅ ' : '◻️ ') + esc(t.Text) + '</div>' +
           '<div class="who">' + esc([t.AssignedTo, t.Deadline ? 'fällig ' + fmtDate(t.Deadline) : ''].filter(Boolean).join(' · ')) + '</div></div>';
-      }).join('') + '</div>';
-    }
+      }).join('') : '<div class="muted small">Noch keine Aufgaben.</div>') + '</div>';
     if (l.deals && l.deals.length) {
       h += '<div class="card section"><h3>Deals</h3>' + l.deals.map(function (d) {
         return '<div class="comment"><div class="txt">' + esc(d.Type) + ' · ' + esc(Number(d.Amount || 0).toLocaleString('de-DE')) + ' €</div>' +
@@ -334,6 +348,7 @@
         toast('Stufe gespeichert: ' + stageLabel(val));
       }).catch(function (e) { sel.value = prev; sel.disabled = false; if (!e.auth) toast(e.message); });
     });
+    $('ldTaskBtn').addEventListener('click', function () { openTaskForm(l.ID); });
     $('ldNoteBtn').addEventListener('click', function () {
       var btn = this, ta = $('ldNote'), text = ta.value.trim();
       if (!text) { ta.focus(); return; }
@@ -479,6 +494,386 @@
     store(MINE_KEY, S.tasksMine ? '1' : '0'); renderTasks();
   });
 
+  // ------------------------------------------------------------------ Neue Aufgabe
+  var TF = { leadIds: [], fromLead: '' };
+  function leadById(id) { return S.leads.filter(function (l) { return l.ID === id; })[0]; }
+
+  function openTaskForm(leadId) {
+    TF.leadIds = leadId ? [leadId] : [];
+    TF.fromLead = leadId || '';
+    $('tText').value = ''; $('tDeadline').value = ''; $('tLeadSearch').value = '';
+    var myName = S.me ? S.me.name : '';
+    $('tAssigned').innerHTML = S.users.map(function (u) {
+      return '<option value="' + esc(u.name) + '"' + (u.name === myName ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+    }).join('');
+    $('taskErr').classList.add('hidden'); $('taskSaveBtn').disabled = false;
+    renderPicked(); renderPickResults();
+    openSheet('taskSheet');
+    setTimeout(function () { $('tText').focus(); }, 300);
+  }
+
+  function renderPicked() {
+    $('tLeadChips').innerHTML = TF.leadIds.map(function (id) {
+      var l = leadById(id);
+      return '<span class="pick-chip">' + esc(l ? fullName(l) : 'Lead') +
+        '<button type="button" data-unpick="' + esc(id) + '" aria-label="Entfernen">×</button></span>';
+    }).join('');
+  }
+
+  function renderPickResults() {
+    var q = norm($('tLeadSearch').value).trim();
+    if (!q) { $('tLeadResults').innerHTML = ''; return; }
+    var words = q.split(/\s+/);
+    var hits = S.leads.filter(function (l) {
+      if (TF.leadIds.indexOf(l.ID) !== -1) return false;
+      var hay = norm([l.FirstName, l.LastName, l.Company].join(' '));
+      return words.every(function (w) { return hay.indexOf(w) !== -1; });
+    }).slice(0, 8);
+    $('tLeadResults').innerHTML = hits.length ? hits.map(function (l) {
+      return '<button type="button" class="pick-row" data-pick="' + esc(l.ID) + '"><div class="lead-name">' + esc(fullName(l)) + '</div>' +
+        (l.Company ? '<div class="lead-sub">' + esc(l.Company) + '</div>' : '') + '</button>';
+    }).join('') : '<div class="small muted">Kein Lead gefunden.</div>';
+  }
+
+  $('tLeadSearch').addEventListener('input', renderPickResults);
+  $('tLeadResults').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-pick]'); if (!b) return;
+    var id = b.getAttribute('data-pick');
+    if (TF.leadIds.indexOf(id) === -1) TF.leadIds.push(id);
+    $('tLeadSearch').value = ''; renderPicked(); renderPickResults();
+  });
+  $('tLeadChips').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-unpick]'); if (!b) return;
+    var id = b.getAttribute('data-unpick');
+    TF.leadIds = TF.leadIds.filter(function (x) { return x !== id; }); renderPicked();
+  });
+  $('newTaskBtn').addEventListener('click', function () { openTaskForm(''); });
+
+  $('taskForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var err = $('taskErr'); err.classList.add('hidden');
+    var input = { Text: $('tText').value.trim(), AssignedTo: $('tAssigned').value, Deadline: $('tDeadline').value, LeadIds: TF.leadIds.slice() };
+    if (!input.Text) { err.textContent = 'Bitte einen Aufgabentext eingeben.'; err.classList.remove('hidden'); $('tText').focus(); return; }
+    var btn = $('taskSaveBtn'); btn.disabled = true;
+    call('createTask', [input]).then(function () {
+      toast('Aufgabe angelegt');
+      closeSheet('taskSheet');
+      if (S.tasks || S.tab === 'tasks') loadTasks().catch(function () { /* still */ });
+      var cur = S.currentLead;
+      if (cur && input.LeadIds.indexOf(cur.ID) !== -1 && $('leadSheet').classList.contains('open')) {
+        call('lead', [cur.ID]).then(function (l) { S.currentLead = l; renderLead(); }).catch(function () { /* still */ });
+      }
+    }).catch(function (e) {
+      btn.disabled = false;
+      if (!e.auth) { err.textContent = e.message; err.classList.remove('hidden'); $('taskSheet').scrollTop = 0; }
+    });
+  });
+
+  // ------------------------------------------------------------------ Karte
+  // Firmensitz bzw. Wohnort der Leads (Stadtzentrum), Daten von der Schnittstelle („map“). Leaflet + MarkerCluster
+  // werden erst beim ersten Öffnen des Reiters geladen. Umkreis = Luftlinie, wie der Regionen-Filter am Computer.
+  var STAGE_COLORS = { closed_won: '#7DB51A', proposal_negotiation: '#0056A7', qualified: '#4F8FD0', contacted: '#8B9099',
+    lead_identified: '#B9BEC6', closed_lost: '#C4432B' };
+  var STAGE_RANK = { closed_won: 6, proposal_negotiation: 5, qualified: 4, contacted: 3, lead_identified: 2, closed_lost: 1 };
+  var EU_VIEW = { center: [50.3, 10.4], zoom: 5 };
+  var M = { data: null, mode: 'hq', filter: 'all', origin: null, radius: 50, map: null, cluster: null, originLayer: null,
+    sel: null, fit: true, req: 0, places: [], libs: null };
+
+  var LIB_CDNS = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
+  var LIB_CSS = ['leaflet@1.9.4/dist/leaflet.css', 'leaflet.markercluster@1.5.3/dist/MarkerCluster.css'];
+  var LIB_JS = ['leaflet@1.9.4/dist/leaflet.js', 'leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js'];
+  function libsReady() { return !!(window.L && window.L.markerClusterGroup); }
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script'); s.src = src; s.async = true;
+      s.onload = resolve; s.onerror = function () { s.remove(); reject(new Error('Kartenbibliothek konnte nicht geladen werden.')); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadLibsFrom(i) {
+    var base = LIB_CDNS[i];
+    LIB_CSS.forEach(function (f) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + f; document.head.appendChild(l); });
+    return LIB_JS.reduce(function (p, f) {
+      return p.then(function () { if (f.indexOf('leaflet@') === 0 && window.L) return; return loadScript(base + f); });
+    }, Promise.resolve());
+  }
+  function loadLibs() {
+    if (libsReady()) return Promise.resolve();
+    if (!M.libs) {
+      M.libs = loadLibsFrom(0).catch(function () { return loadLibsFrom(1); }).then(function () {
+        if (!libsReady()) throw new Error('Kartenbibliothek nicht verfügbar.');
+      });
+      M.libs.catch(function () { M.libs = null; });
+    }
+    return M.libs;
+  }
+
+  function distKm(lat1, lon1, lat2, lon2) {
+    var R = 6371, rad = Math.PI / 180, dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function mapMsg(text, isErr) { var m = $('mapMsg'); m.textContent = text || ''; m.classList.toggle('err', !!isErr); }
+  function plural(n, a, b) { return n + ' ' + (n === 1 ? a : b); }
+
+  function loadMap() {
+    if (!M.data) $('mapPanel').innerHTML = '<div class="spinner"></div>';
+    var libs = loadLibs().catch(function (e) { return e; });
+    return Promise.all([call('map'), libs]).then(function (res) {
+      M.data = res[0] || { leads: [], total: 0 };
+      if (!M.map && libsReady()) initMap();
+      if (!libsReady()) $('mapView').innerHTML = '<div class="map-note">Die Karte konnte nicht geladen werden. Bitte Internetverbindung prüfen und ↻ tippen. Die Liste unten funktioniert trotzdem.</div>';
+      fillMapCities();
+      renderMap();
+    });
+  }
+
+  function initMap() {
+    var el = $('mapView'); el.innerHTML = '';
+    M.map = L.map(el, { minZoom: 2, maxZoom: 18, worldCopyJump: true, zoomControl: false }).setView(EU_VIEW.center, EU_VIEW.zoom);
+    M.map.attributionControl.setPrefix('');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, className: 'map-tiles', attribution: '&copy; OpenStreetMap'
+    }).addTo(M.map);
+    M.cluster = L.markerClusterGroup({
+      maxClusterRadius: 48, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: false,
+      iconCreateFunction: function (cluster) {
+        var n = 0, best = 'closed_lost';
+        cluster.getAllChildMarkers().forEach(function (m) {
+          n += m.options.neN || 0;
+          if ((STAGE_RANK[m.options.neBest] || 0) > (STAGE_RANK[best] || 0)) best = m.options.neBest;
+        });
+        return pinIcon(n, best, true);
+      }
+    });
+    M.cluster.on('clusterclick', function (e) {
+      var keys = e.layer.getAllChildMarkers().map(function (m) { return m.options.neKey; });
+      selectPlaces(keys);
+    });
+    M.map.addLayer(M.cluster);
+  }
+
+  function pinIcon(n, best, cluster) {
+    var s = Math.round(2 * (8 + Math.sqrt(n) * 3.4)) + (cluster ? 4 : 0);
+    var html = '<div class="m-pin' + (best === 'lead_identified' ? ' light' : '') + (cluster ? ' cluster' : '') +
+      '" style="width:' + s + 'px;height:' + s + 'px;background:' + (STAGE_COLORS[best] || STAGE_COLORS.lead_identified) + '">' + n + '</div>';
+    return L.divIcon({ html: html, className: 'm-icon', iconSize: [s, s], iconAnchor: [s / 2, s / 2] });
+  }
+
+  function keepLead(l) {
+    if (M.filter === 'mine') return S.me && norm(l.owner) === norm(S.me.name);
+    if (M.filter === 'hot' || M.filter === 'warm' || M.filter === 'cold') return (l.status || 'hot') === M.filter;
+    return true;
+  }
+
+  // Leads der aktuellen Ansicht nach Ort (Stadt + Land) gruppieren, bei aktivem Umkreis filtern und Entfernung setzen.
+  function buildPlaces() {
+    var byKey = {};
+    (M.data ? M.data.leads : []).forEach(function (l) {
+      if (!keepLead(l)) return;
+      var p = l[M.mode]; if (!p) return;
+      var key = norm(p.city) + '|' + (p.code || norm(p.country));
+      var pl = byKey[key];
+      if (!pl) pl = byKey[key] = { key: key, city: p.city, country: p.country, code: p.code, lat: p.lat, lon: p.lon, leads: [], best: 'closed_lost' };
+      pl.leads.push(l);
+      if ((STAGE_RANK[l.stage] || 0) > (STAGE_RANK[pl.best] || 0)) pl.best = l.stage;
+    });
+    var list = Object.keys(byKey).map(function (k) { return byKey[k]; });
+    if (M.origin) {
+      var o = M.origin;
+      list = list.filter(function (pl) {
+        var same = o.city && norm(pl.city) === norm(o.city) && (!o.code || !pl.code || o.code === pl.code);
+        pl.dist = same ? 0 : Math.round(distKm(o.lat, o.lon, pl.lat, pl.lon));
+        pl.center = same;
+        return same || (M.radius > 0 && pl.dist <= M.radius);
+      });
+    }
+    return list;
+  }
+
+  function renderMap() {
+    M.places = buildPlaces();
+    if (M.map && M.cluster) {
+      M.cluster.clearLayers();
+      M.cluster.addLayers(M.places.slice().sort(function (a, b) { return a.leads.length - b.leads.length; }).map(function (pl) {
+        var m = L.marker([pl.lat, pl.lon], { icon: pinIcon(pl.leads.length, pl.best, false), neKey: pl.key, neN: pl.leads.length, neBest: pl.best });
+        m.on('click', function () { selectPlaces([pl.key]); });
+        return m;
+      }));
+      drawOrigin();
+      if (M.fit) {
+        M.fit = false;
+        if (M.origin) {
+          var c = L.latLng(M.origin.lat, M.origin.lon);
+          if (M.radius) M.map.fitBounds(c.toBounds(M.radius * 2000), { padding: [20, 20] }); else M.map.setView(c, 11);
+        } else if (M.places.length) {
+          M.map.fitBounds(L.latLngBounds(M.places.map(function (p) { return [p.lat, p.lon]; })), { padding: [30, 30], maxZoom: 6 });
+        }
+      }
+      setTimeout(function () { if (M.map) M.map.invalidateSize(); }, 0);
+    }
+    renderMapPanel();
+  }
+
+  function drawOrigin() {
+    if (M.originLayer) { M.map.removeLayer(M.originLayer); M.originLayer = null; }
+    if (!M.origin) return;
+    var c = L.latLng(M.origin.lat, M.origin.lon), g = L.layerGroup();
+    if (M.radius) L.circle(c, { radius: M.radius * 1000, color: '#0056A7', weight: 2, dashArray: '6 6', fillColor: '#0056A7', fillOpacity: 0.06, interactive: false }).addTo(g);
+    if (M.origin.me) L.marker(c, { icon: L.divIcon({ html: '<div class="m-me"></div>', className: 'm-icon', iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false }).addTo(g);
+    else L.circleMarker(c, { radius: 5, color: '#0A0A0A', weight: 2, fillColor: '#95CF23', fillOpacity: 1, interactive: false }).addTo(g);
+    g.addTo(M.map); M.originLayer = g;
+  }
+
+  function selectPlaces(keys) {
+    M.sel = keys;
+    renderMapPanel();
+    var p = $('mapPanel');
+    if (p) window.scrollTo({ top: p.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
+  }
+
+  function leadRowHtml(l) {
+    var sub = [l.position, l.company].filter(Boolean).join(' · ');
+    var parts = String(l.name).split(' ');
+    return '<button class="lead-row compact" data-lead="' + esc(l.id) + '"><div class="initials">' + esc(initials(parts[0], parts[parts.length - 1])) + '</div>' +
+      '<div class="lead-main"><div class="lead-name">' + esc(l.name) + '</div>' + (sub ? '<div class="lead-sub">' + esc(sub) + '</div>' : '') +
+      '<div class="lead-meta">' + statusBadge(l.status) + stagePill(l.stage) + '</div></div><span class="chev">›</span></button>';
+  }
+
+  function placesHtml(places) {
+    return places.map(function (pl) {
+      var km = M.origin ? (pl.center ? '<span class="km zero">' + (M.origin.me ? 'hier' : 'Ausgangsort') + '</span>' : '<span class="km">' + pl.dist.toLocaleString('de-DE') + ' km</span>') : '';
+      var leads = pl.leads.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
+      return '<div class="place"><div class="place-h">' + esc(pl.city) + km + '<small>' + esc(pl.country || '') + ' · ' + plural(pl.leads.length, 'Lead', 'Leads') +
+        '</small></div><div class="list">' + leads.map(leadRowHtml).join('') + '</div></div>';
+    }).join('');
+  }
+
+  function countLeads(places) { return places.reduce(function (a, p) { return a + p.leads.length; }, 0); }
+
+  function renderMapPanel() {
+    var panel = $('mapPanel'), places = M.places, what = M.mode === 'hq' ? 'Firmensitz' : 'Wohnort';
+    if (!M.data) return;
+    if (M.origin) {
+      var sorted = places.slice().sort(function (a, b) { return (b.center ? 1 : 0) - (a.center ? 1 : 0) || a.dist - b.dist; });
+      var label = M.origin.me ? 'In deiner Nähe' : M.origin.city;
+      panel.innerHTML = '<div class="map-panel-head"><h2>' + esc(label) + (M.radius ? ' + ' + M.radius + ' km' : '') + '</h2>' +
+        '<button class="linkbtn" id="mapClear">Umkreis aufheben</button></div>' +
+        '<div class="small muted" style="margin:0 2px 10px">' + plural(countLeads(places), 'Lead', 'Leads') + ' mit ' + what + ' im Umkreis, Luftlinie ab ' +
+        (M.origin.me ? 'deinem Standort' : 'Stadtzentrum') + '</div>' +
+        (sorted.length ? placesHtml(sorted) : '<div class="empty">Keine Leads im Umkreis.' + (M.radius < 150 ? ' Ein größerer Umkreis findet eventuell mehr.' : '') + '</div>');
+    } else if (M.sel) {
+      var sel = places.filter(function (p) { return M.sel.indexOf(p.key) !== -1; })
+        .sort(function (a, b) { return b.leads.length - a.leads.length || a.city.localeCompare(b.city, 'de'); });
+      if (!sel.length) { M.sel = null; renderMapPanel(); return; }
+      panel.innerHTML = '<div class="map-panel-head"><h2>' + (sel.length === 1 ? esc(sel[0].city) : plural(sel.length, 'Ort', 'Orte')) + '</h2>' +
+        '<button class="linkbtn" id="mapBack">Alle Orte</button></div>' + placesHtml(sel);
+    } else {
+      var all = places.slice().sort(function (a, b) { return b.leads.length - a.leads.length || a.city.localeCompare(b.city, 'de'); });
+      var withPlace = countLeads(all);
+      panel.innerHTML = '<div class="map-panel-head"><h2>Orte nach Anzahl Leads</h2></div>' +
+        '<div class="small muted" style="margin:0 2px 10px">' + plural(withPlace, 'Lead', 'Leads') + ' mit ' + what + ' an ' + plural(all.length, 'Ort', 'Orten') +
+        '. Tippe auf einen Punkt oder Ort, um die Leads zu sehen.</div>' +
+        (all.length ? '<div class="list">' + all.map(function (pl) {
+          return '<button class="lead-row compact" data-place="' + esc(pl.key) + '"><div class="lead-main"><div class="lead-name">' + esc(pl.city) +
+            '</div><div class="lead-sub">' + esc(pl.country || '') + '</div></div><span class="pill">' + pl.leads.length + '</span><span class="chev">›</span></button>';
+        }).join('') + '</div>' : '<div class="empty">Keine Leads mit ' + what + ' für diesen Filter.</div>');
+    }
+    var clr = $('mapClear'); if (clr) clr.addEventListener('click', clearOrigin);
+    var back = $('mapBack'); if (back) back.addEventListener('click', function () { M.sel = null; renderMapPanel(); });
+  }
+
+  $('mapPanel').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-place]'); if (!b) return;
+    var key = b.getAttribute('data-place');
+    var pl = M.places.filter(function (p) { return p.key === key; })[0];
+    if (pl && M.map) M.map.setView([pl.lat, pl.lon], Math.max(M.map.getZoom(), 9));
+    selectPlaces([key]);
+  });
+
+  function setOrigin(o) {
+    M.origin = o; M.sel = null; M.fit = true;
+    $('nearMeBtn').classList.toggle('on', !!(o && o.me));
+    mapMsg('');
+    renderMap();
+  }
+  function clearOrigin() {
+    M.req++;
+    $('mapCity').value = '';
+    $('nearMeBtn').classList.remove('on');
+    M.origin = null; M.sel = null; M.fit = true; mapMsg('');
+    renderMap();
+  }
+
+  function fillMapCities() {
+    var seen = {}, opts = [];
+    (M.data ? M.data.leads : []).forEach(function (l) {
+      var p = l[M.mode]; if (!p) return;
+      var k = norm(p.city); if (seen[k]) return; seen[k] = true;
+      opts.push(p.city);
+    });
+    opts.sort(function (a, b) { return a.localeCompare(b, 'de'); });
+    $('mapCities').innerHTML = opts.map(function (c) { return '<option value="' + esc(c) + '"></option>'; }).join('');
+  }
+
+  // Stadt: zuerst unter den verorteten Orten suchen, sonst über die Ortssuche des Servers (Google-Geocoder).
+  function resolveCity(text) {
+    var t = String(text || '').trim();
+    if (!t) { if (M.origin && !M.origin.me) clearOrigin(); return; }
+    var hit = null;
+    (M.data ? M.data.leads : []).some(function (l) {
+      var p = l.hq && norm(l.hq.city) === norm(t) ? l.hq : (l.home && norm(l.home.city) === norm(t) ? l.home : null);
+      if (p) hit = p; return !!p;
+    });
+    if (hit) { setOrigin({ city: hit.city, code: hit.code, lat: hit.lat, lon: hit.lon }); return; }
+    var req = ++M.req;
+    mapMsg('Suche „' + t + '“ …');
+    call('geocode', [t]).then(function (r) {
+      if (req !== M.req) return;
+      if (!r || !r.found) { mapMsg('„' + t + '“ wurde nicht gefunden.', true); return; }
+      $('mapCity').value = r.city;
+      setOrigin({ city: r.city, code: r.countryCode, lat: r.lat, lon: r.lon });
+    }).catch(function (e) { if (req === M.req && !e.auth) mapMsg(e.message, true); });
+  }
+
+  $('mapCity').addEventListener('change', function () { resolveCity(this.value); });
+  $('mapCity').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); resolveCity(this.value); } });
+
+  $('nearMeBtn').addEventListener('click', function () {
+    if (M.origin && M.origin.me) { clearOrigin(); return; }
+    if (!navigator.geolocation) { mapMsg('Dein Gerät stellt keinen Standort bereit.', true); return; }
+    var btn = this; btn.disabled = true; mapMsg('Standort wird ermittelt …');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      btn.disabled = false;
+      if (!M.radius) { M.radius = 50; $('mapRadius').value = '50'; }
+      $('mapCity').value = '';
+      setOrigin({ me: true, lat: pos.coords.latitude, lon: pos.coords.longitude });
+    }, function (err) {
+      btn.disabled = false;
+      mapMsg(err && err.code === 1 ? 'Standortzugriff nicht erlaubt. Bitte in den Einstellungen des Handys für den Browser bzw. die App erlauben.'
+        : 'Standort konnte nicht ermittelt werden. Bitte erneut versuchen.', true);
+    }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+  });
+
+  $('mapRadius').addEventListener('change', function () {
+    M.radius = Number(this.value) || 0;
+    if (M.origin && M.origin.me && !M.radius) { M.radius = 10; this.value = '10'; }
+    if (M.origin) { M.fit = true; renderMap(); }
+  });
+  $('mapChips').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.chip'); if (!b) return;
+    M.filter = b.getAttribute('data-f'); M.sel = null;
+    Array.prototype.forEach.call(this.querySelectorAll('.chip'), function (c) { c.classList.toggle('active', c === b); });
+    renderMap();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (b) {
+    b.addEventListener('click', function () {
+      M.mode = b.getAttribute('data-mode'); M.sel = null;
+      Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (x) { x.classList.toggle('active', x === b); });
+      fillMapCities(); renderMap();
+    });
+  });
+
   // ------------------------------------------------------------------ Benachrichtigungen
   function loadNotifs() {
     return call('notifications').then(function (n) {
@@ -523,16 +918,20 @@
   });
 
   // ------------------------------------------------------------------ Navigation
-  var TITLES = { leads: 'Leads', tasks: 'Aufgaben', notifs: 'Mitteilungen' };
+  var TITLES = { leads: 'Leads', map: 'Karte', tasks: 'Aufgaben', notifs: 'Mitteilungen' };
   function switchTab(tab) {
     S.tab = tab;
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
-    ['leads', 'tasks', 'notifs'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
+    ['leads', 'map', 'tasks', 'notifs'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
     $('viewTitle').textContent = TITLES[tab];
     $('newLeadBtn').classList.toggle('hidden', tab !== 'leads');
     window.scrollTo(0, 0);
     if (tab === 'tasks') { if (S.tasks) renderTasks(); loadTasks().catch(function (e) { if (!e.auth) toast(e.message); }); }
     if (tab === 'notifs') { if (S.notifs) renderNotifs(); loadNotifs().catch(function (e) { if (!e.auth) toast(e.message); }); }
+    if (tab === 'map') {
+      if (M.map) setTimeout(function () { M.map.invalidateSize(); }, 0);
+      if (!M.data) loadMap().catch(function (e) { if (!e.auth) { $('mapPanel').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; } });
+    }
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
     b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
@@ -540,7 +939,7 @@
 
   $('refreshBtn').addEventListener('click', function () {
     var btn = this; btn.disabled = true;
-    var p = S.tab === 'tasks' ? loadTasks() : (S.tab === 'notifs' ? loadNotifs() : loadLeads());
+    var p = S.tab === 'tasks' ? loadTasks() : (S.tab === 'notifs' ? loadNotifs() : (S.tab === 'map' ? loadMap() : loadLeads()));
     p.then(function () { toast('Aktualisiert'); }).catch(function (e) { if (!e.auth) toast(e.message); })
       .then(function () { btn.disabled = false; });
   });
@@ -552,7 +951,7 @@
   $('logoutBtn').addEventListener('click', function () {
     call('logout').catch(function () { /* egal */ }); // Anfrage wird sofort mit dem aktuellen Token gebaut
     S.token = ''; store(TOKEN_KEY, null); store(LEADS_KEY, null);
-    S.leads = []; S.tasks = null; S.notifs = null; S.me = null;
+    S.leads = []; S.tasks = null; S.notifs = null; S.me = null; M.data = null; M.origin = null; M.sel = null; M.fit = true;
     $('menu').classList.add('hidden');
     showLogin();
   });
