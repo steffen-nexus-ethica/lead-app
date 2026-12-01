@@ -106,6 +106,7 @@
   }
 
   function onAuthLost(msg) {
+    closeAllSheets();
     S.token = ''; store(TOKEN_KEY, null); store(LEADS_KEY, null);
     showLogin(msg);
   }
@@ -1181,6 +1182,186 @@
     showLogin();
   });
 
+  // ------------------------------------------------------------------ Nexi (virtueller Mitarbeiter, seit 01.12.2026)
+  // Chat mit Nexi über die Schnittstelle („nexi“). Eingabe vorrangig per Sprache (Spracherkennung des Browsers),
+  // Antwort schriftlich. Notizen und Aufgaben kommen als Vorschlag und werden erst nach „Speichern“ angelegt
+  // (über addComment bzw. createTask). Das Gespräch gilt, bis Nexi geschlossen oder „Neues Gespräch“ getippt wird.
+  var NX = { hist: [], busy: false, ctxId: '', ctxName: '', rec: null, recOn: false, baseText: '' };
+  var NX_IMG = 'icons/nexi.jpg';
+
+  function nexiOpen() {
+    var lead = $('leadSheet').classList.contains('open') ? S.currentLead : null;
+    if (!NX.hist.length) {
+      NX.ctxId = lead ? lead.ID : ''; NX.ctxName = lead ? fullName(lead) : '';
+      $('nexiLog').innerHTML = '';
+      nexiBot('Hallo ' + ((S.me && S.me.name) ? String(S.me.name).split(' ')[0] : '') + '! ' +
+        (NX.ctxName ? 'Was möchtest du zu ' + NX.ctxName + ' wissen oder festhalten?' :
+          'Frag mich etwas zu einem Lead, oder sag mir, welche Notiz oder Aufgabe ich vorbereiten soll.'));
+    }
+    nexiRenderCtx();
+    openSheet('nexiSheet');
+    nexiScroll();
+  }
+  function nexiReset() {
+    nexiStopRec();
+    NX.hist = []; NX.ctxId = ''; NX.ctxName = ''; NX.busy = false;
+    $('nexiLog').innerHTML = ''; $('nexiText').value = ''; nexiInputChanged();
+  }
+  function nexiRenderCtx() {
+    $('nexiCtx').classList.toggle('hidden', !NX.ctxId);
+    $('nexiCtxName').textContent = NX.ctxName ? 'Zu: ' + NX.ctxName : '';
+  }
+  function nexiScroll() { var log = $('nexiLog'); setTimeout(function () { log.scrollTop = log.scrollHeight; }, 30); }
+  function nexiAdd(html) { var d = document.createElement('div'); d.innerHTML = html; var el = d.firstChild; $('nexiLog').appendChild(el); nexiScroll(); return el; }
+  function nexiBot(text, cls) {
+    return nexiAdd('<div class="nx-msg bot' + (cls ? ' ' + cls : '') + '"><img src="' + NX_IMG + '" alt=""><div class="nx-bubble">' + esc(text) + '</div></div>');
+  }
+  function nexiMe(text) { return nexiAdd('<div class="nx-msg me"><div class="nx-bubble">' + esc(text) + '</div></div>'); }
+  function nexiInputChanged() {
+    var ta = $('nexiText');
+    ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px';
+    $('nexiSend').disabled = NX.busy || !ta.value.trim();
+  }
+
+  function nexiSend() {
+    var ta = $('nexiText'), text = ta.value.trim();
+    if (!text || NX.busy) return;
+    nexiStopRec();
+    ta.value = ''; nexiInputChanged();
+    nexiMe(text);
+    NX.hist.push({ role: 'user', text: text });
+    NX.busy = true; nexiInputChanged();
+    var typing = nexiAdd('<div class="nx-msg bot"><img src="' + NX_IMG + '" alt=""><div class="nx-bubble nx-typing"><span></span><span></span><span></span></div></div>');
+    var sentHist = NX.hist.slice();
+    call('nexi', [sentHist, NX.ctxId || '']).then(function (res) {
+      typing.remove();
+      if (NX.hist.length < sentHist.length) return; // Gespräch inzwischen zurückgesetzt
+      NX.busy = false; nexiInputChanged();
+      var reply = String((res && res.reply) || '').trim();
+      NX.hist.push({ role: 'assistant', text: reply });
+      nexiBot(reply);
+      ((res && res.proposals) || []).forEach(nexiProposal);
+    }).catch(function (e) {
+      typing.remove();
+      NX.busy = false; nexiInputChanged();
+      NX.hist.pop();
+      if (!e.auth) { nexiBot(e.message + ' Deine Nachricht steht wieder im Eingabefeld.', 'err'); ta.value = text; nexiInputChanged(); }
+    });
+  }
+
+  function nexiProposal(p) {
+    var el;
+    if (p.type === 'note') {
+      el = nexiAdd('<div class="nx-prop"><h4>Notiz für ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
+        '<textarea class="nx-f-text">' + esc(p.text) + '</textarea>' +
+        '<div class="hf-btns"><button class="btn small nx-save" type="button">Speichern</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    } else if (p.type === 'task') {
+      var users = S.users.length ? S.users : [{ name: p.assignedTo }];
+      el = nexiAdd('<div class="nx-prop"><h4>Aufgabe' + ((p.leads || []).length ? ' · ' + esc(p.leads.map(function (l) { return l.name; }).join(', ')) : '') + '</h4>' +
+        '<textarea class="nx-f-text">' + esc(p.text) + '</textarea>' +
+        '<div class="row2"><input class="nx-f-date" type="date" value="' + esc(p.deadline || '') + '" aria-label="Fällig am">' +
+        '<select class="nx-f-who" aria-label="Zuständig">' + users.map(function (u) {
+          return '<option value="' + esc(u.name) + '"' + (u.name === p.assignedTo ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="hf-btns"><button class="btn small nx-save" type="button">Speichern</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    } else return;
+    el.querySelector('.nx-drop').addEventListener('click', function () {
+      el.classList.add('discarded');
+      el.querySelector('.hf-btns').outerHTML = '<div class="small muted">Verworfen</div>';
+      Array.prototype.forEach.call(el.querySelectorAll('textarea,input,select'), function (f) { f.disabled = true; });
+      NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat den Vorschlag verworfen: ' + (p.type === 'note' ? 'Notiz' : 'Aufgabe') + '.]' });
+    });
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this, text = el.querySelector('.nx-f-text').value.trim();
+      if (!text) { el.querySelector('.nx-f-text').focus(); return; }
+      btn.disabled = true;
+      var req = p.type === 'note' ? call('addComment', [p.leadId, text]) : call('createTask', [{
+        Text: text, Deadline: el.querySelector('.nx-f-date').value, AssignedTo: el.querySelector('.nx-f-who').value,
+        LeadIds: (p.leads || []).map(function (l) { return l.id; }) }]);
+      req.then(function (saved) {
+        Array.prototype.forEach.call(el.querySelectorAll('textarea,input,select'), function (f) { f.disabled = true; });
+        el.querySelector('.hf-btns').outerHTML = '<div class="done">✓ Gespeichert</div>';
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: ' + (p.type === 'note' ? 'Notiz bei ' + p.leadName : 'Aufgabe') + ' wurde gespeichert: „' + text + '“]' });
+        toast(p.type === 'note' ? 'Notiz gespeichert' : 'Aufgabe angelegt');
+        nexiAfterSave(p, saved);
+      }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+    });
+  }
+
+  // Nach dem Speichern Liste, Aufgaben und ggf. die offene Karteikarte auffrischen.
+  function nexiAfterSave(p, saved) {
+    var cur = S.currentLead, leadOpen = $('leadSheet').classList.contains('open');
+    if (p.type === 'note') {
+      var row = S.leads.filter(function (x) { return x.ID === p.leadId; })[0];
+      if (row) { row.commentsCount = (row.commentsCount || 0) + 1; row.UpdatedAt = new Date().toISOString(); row.InteractionStatus = 'hot'; renderLeads(); }
+      if (cur && cur.ID === p.leadId && saved) {
+        cur.comments = [saved].concat(cur.comments || []);
+        if (leadOpen && $('ldComments')) $('ldComments').innerHTML = commentsHtml(cur.comments);
+      }
+    } else {
+      if (S.tasks || S.tab === 'tasks') loadTasks().catch(function () { /* still */ });
+      if (cur && leadOpen && (p.leads || []).some(function (l) { return l.id === cur.ID; })) {
+        call('lead', [cur.ID]).then(function (l) { S.currentLead = l; renderLead(); }).catch(function () { /* still */ });
+      }
+    }
+  }
+
+  // Spracheingabe über die Spracherkennung des Browsers. Der erkannte Text landet im Eingabefeld und kann vor dem
+  // Senden korrigiert werden. Wo sie fehlt oder blockiert ist: Hinweis auf die Mikrofontaste der Tastatur.
+  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function nexiHint(msg) { var h = $('nexiHint'); h.textContent = msg || ''; h.classList.toggle('hidden', !msg); }
+  function nexiMicUi() {
+    $('nexiMic').classList.toggle('rec', NX.recOn);
+    $('nexiMicLabel').textContent = NX.recOn ? 'Zuhören … tippen zum Beenden' : 'Sprechen';
+  }
+  function nexiStopRec() {
+    if (NX.rec && NX.recOn) { try { NX.rec.stop(); } catch (e) { /* egal */ } }
+    NX.recOn = false; nexiMicUi();
+  }
+  function nexiNoSpeech(why) {
+    nexiStopRec();
+    nexiHint((why ? why + ' ' : '') + 'Nutze die Mikrofontaste deiner Tastatur zum Diktieren.');
+    $('nexiText').focus();
+  }
+  function nexiToggleMic() {
+    if (NX.recOn) { nexiStopRec(); return; }
+    if (!SpeechRec) { nexiNoSpeech('Spracheingabe wird hier nicht unterstützt.'); return; }
+    nexiHint('');
+    var rec = new SpeechRec();
+    rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true;
+    var ta = $('nexiText');
+    NX.baseText = ta.value.trim() ? ta.value.trim() + ' ' : '';
+    rec.onresult = function (ev) {
+      var finalT = '', interim = '';
+      for (var i = 0; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) finalT += ev.results[i][0].transcript; else interim += ev.results[i][0].transcript;
+      }
+      ta.value = NX.baseText + finalT + interim;
+      nexiInputChanged();
+    };
+    rec.onerror = function (ev) {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') nexiNoSpeech('Kein Zugriff auf das Mikrofon.');
+      else if (ev.error === 'no-speech') nexiHint('Ich habe nichts gehört. Tippe noch einmal auf „Sprechen“.');
+      else if (ev.error !== 'aborted') nexiNoSpeech('Spracheingabe hat nicht geklappt.');
+    };
+    rec.onend = function () { if (NX.rec === rec) { NX.recOn = false; nexiMicUi(); } };
+    NX.rec = rec;
+    try { rec.start(); NX.recOn = true; nexiMicUi(); } catch (e) { nexiNoSpeech('Spracheingabe hat nicht geklappt.'); }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-nexi]'), function (b) { b.addEventListener('click', nexiOpen); });
+  $('nexiSend').addEventListener('click', nexiSend);
+  $('nexiText').addEventListener('input', nexiInputChanged);
+  $('nexiText').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && !ev.shiftKey && !('ontouchstart' in window)) { ev.preventDefault(); nexiSend(); }
+  });
+  $('nexiMic').addEventListener('click', nexiToggleMic);
+  $('nexiNew').addEventListener('click', function () { nexiReset(); nexiOpen(); });
+  $('nexiCtxClear').addEventListener('click', function () {
+    NX.ctxId = ''; NX.ctxName = ''; nexiRenderCtx();
+    NX.hist.push({ role: 'user', text: '[Hinweis der App: Kein Lead mehr vorausgewählt.]' });
+  });
+
   // Vollbild-Ansichten mit Zurück-Taste (Android) bzw. Wischgeste
   var openSheets = [];
   function openSheet(id) {
@@ -1193,6 +1374,7 @@
   }
   function hideSheet(id) {
     var el = $(id); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true');
+    if (id === 'nexiSheet') nexiReset();
     openSheets = openSheets.filter(function (x) { return x !== id; });
   }
   function closeSheet(id) {
