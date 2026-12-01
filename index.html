@@ -183,6 +183,9 @@
     .notif { padding: 12px 14px; background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: 16px; white-space: pre-line; font-size: 14px; }
     .notif.unread { border-left: 4px solid var(--ne-accent); font-weight: 600; }
     .notif .when { font-size: 12px; color: var(--ne-muted); font-weight: 400; margin-top: 4px; }
+    .notif { display: flex; gap: 10px; align-items: flex-start; }
+    .notif .notif-body { flex: 1; min-width: 0; }
+    .notif .del { flex-shrink: 0; border: none; background: transparent; font-size: 17px; line-height: 1; padding: 4px 2px 4px 6px; color: var(--ne-muted); }
 
     /* Login */
     .login-wrap { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding: calc(var(--safe-top) + 24px) 22px calc(var(--safe-bottom) + 24px); max-width: 440px; margin: 0 auto; }
@@ -325,11 +328,15 @@
           <div class="toggle"><button class="switch on" id="mineSwitch" aria-label="Nur meine Aufgaben"></button>Nur meine Aufgaben</div>
           <button class="btn" id="newTaskBtn" style="padding:8px 14px;font-size:13.5px">＋ Neue Aufgabe</button>
         </div>
+        <div class="seg" id="taskSeg" role="group" aria-label="Angezeigte Aufgaben" style="margin:12px 0 4px">
+          <button class="seg-btn active" data-view="open" type="button">Offen</button>
+          <button class="seg-btn" data-view="done" type="button">Erledigt</button>
+        </div>
         <div id="taskList"><div class="spinner"></div></div>
       </section>
 
       <section id="tab-map" class="hidden">
-        <div class="seg" role="group" aria-label="Angezeigter Ort">
+        <div class="seg" id="mapSeg" role="group" aria-label="Angezeigter Ort">
           <button class="seg-btn active" data-mode="hq">Firmensitz</button>
           <button class="seg-btn" data-mode="home">Wohnort</button>
         </div>
@@ -355,7 +362,7 @@
       </section>
 
       <section id="tab-notifs" class="hidden">
-        <div class="row-end" style="margin-top:0;margin-bottom:8px"><button class="btn ghost" id="readAllBtn" style="padding:8px 14px;font-size:13.5px">Alle als gelesen markieren</button></div>
+        <div class="row-end" style="margin-top:0;margin-bottom:8px"><button class="btn ghost" id="readAllBtn" style="padding:8px 14px;font-size:13.5px">Alle als gelesen markieren</button><button class="btn ghost" id="deleteAllBtn" style="padding:8px 14px;font-size:13.5px">Alle löschen</button></div>
         <div class="list" id="notifList"><div class="spinner"></div></div>
       </section>
     </main>
