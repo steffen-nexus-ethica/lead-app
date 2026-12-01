@@ -1186,7 +1186,7 @@
   // Chat mit Nexi über die Schnittstelle („nexi“). Eingabe vorrangig per Sprache (Spracherkennung des Browsers),
   // Antwort schriftlich. Notizen und Aufgaben kommen als Vorschlag und werden erst nach „Speichern“ angelegt
   // (über addComment bzw. createTask). Das Gespräch gilt, bis Nexi geschlossen oder „Neues Gespräch“ getippt wird.
-  var NX = { hist: [], busy: false, ctxId: '', ctxName: '', rec: null, recOn: false, baseText: '' };
+  var NX = { hist: [], busy: false, ctxId: '', ctxName: '', rec: null, recOn: false, baseText: '', gen: 0 };
   var NX_IMG = 'icons/nexi.jpg';
 
   function nexiOpen() {
@@ -1204,7 +1204,7 @@
       $('nexiLog').innerHTML = '';
       nexiBot('Hallo ' + ((S.me && S.me.name) ? String(S.me.name).split(' ')[0] : '') + '! ' +
         (NX.ctxName ? 'Was möchtest du zu ' + NX.ctxName + ' wissen oder festhalten?' :
-          'Frag mich etwas zu unseren Leads, Aufgaben, Deals oder Notizen – oder sag mir, welche Notiz oder Aufgabe ich vorbereiten soll.'));
+          'Frag mich etwas zu unseren Leads, Aufgaben, Deals oder Notizen, lass mich etwas im Web recherchieren – oder sag mir, welche Notiz oder Aufgabe ich vorbereiten soll.'));
     }
     nexiRenderCtx();
     openSheet('nexiSheet');
@@ -1212,7 +1212,7 @@
   }
   function nexiReset() {
     nexiStopRec();
-    NX.hist = []; NX.ctxId = ''; NX.ctxName = ''; NX.busy = false;
+    NX.hist = []; NX.ctxId = ''; NX.ctxName = ''; NX.busy = false; NX.gen++; // laufende Deep Search verwerfen
     $('nexiLog').innerHTML = ''; $('nexiText').value = ''; nexiInputChanged();
   }
   function nexiRenderCtx() {
@@ -1222,8 +1222,21 @@
   function nexiScroll() { var log = $('nexiLog'); setTimeout(function () { log.scrollTop = log.scrollHeight; }, 30); }
   function nexiAdd(html) { var d = document.createElement('div'); d.innerHTML = html; var el = d.firstChild; $('nexiLog').appendChild(el); nexiScroll(); return el; }
   // Nexi schreibt Leads als [[lead:ID|Name]] (wie in den Mitteilungen) -> antippbarer Name, öffnet die Karteikarte.
-  function nexiBot(text, cls) {
-    return nexiAdd('<div class="nx-msg bot' + (cls ? ' ' + cls : '') + '"><img src="' + NX_IMG + '" alt=""><div class="nx-bubble">' + notifText(text) + '</div></div>');
+  function nexiBot(text, cls, sources) {
+    return nexiAdd('<div class="nx-msg bot' + (cls ? ' ' + cls : '') + '"><img src="' + NX_IMG + '" alt=""><div class="nx-bubble">' + notifText(text) +
+      nexiSourcesHtml(sources) + '</div></div>');
+  }
+  // H11: Quellen aus der Websuche (nur echte Suchtreffer vom Server) als antippbare Links unter der Antwort.
+  function nexiUrl(u) { u = String(u || ''); return /^https?:\/\//i.test(u) ? u : ''; }
+  function nexiHost(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+  function nexiSourcesHtml(sources, numbered) {
+    var list = (sources || []).filter(function (x) { return nexiUrl(x.url); });
+    if (!list.length) return '';
+    return '<div class="nx-src"><b>Quellen</b>' + list.map(function (x, i) {
+      return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + (numbered ? '<span class="nx-n">' + esc(x.n || (i + 1)) + '</span>' : '') +
+        esc(x.title && x.title !== x.url ? x.title : nexiHost(x.url)) + ' <span class="muted">· ' + esc(nexiHost(x.url)) +
+        (x.strand ? ' · Strang ' + esc(x.strand) : '') + '</span></a>';
+    }).join('') + '</div>';
   }
   function nexiMe(text) { return nexiAdd('<div class="nx-msg me"><div class="nx-bubble">' + esc(text) + '</div></div>'); }
   function nexiInputChanged() {
@@ -1247,8 +1260,10 @@
       if (NX.hist.length < sentHist.length) return; // Gespräch inzwischen zurückgesetzt
       NX.busy = false; nexiInputChanged();
       var reply = String((res && res.reply) || '').trim();
-      NX.hist.push({ role: 'assistant', text: reply });
-      nexiBot(reply);
+      var srcs = (res && res.sources) || [];
+      // Quellen-Links bleiben im Verlauf, damit Nexi sie später z. B. in eine Notiz übernehmen kann.
+      NX.hist.push({ role: 'assistant', text: reply + (srcs.length ? '\n\nQuellen: ' + srcs.map(function (x) { return x.url; }).join(' ') : '') });
+      nexiBot(reply, '', srcs);
       ((res && res.proposals) || []).forEach(nexiProposal);
     }).catch(function (e) {
       typing.remove();
@@ -1259,6 +1274,9 @@
   }
 
   function nexiProposal(p) {
+    if (p.type === 'hiddenfact') return nexiHfProposal(p);
+    if (p.type === 'deepsearch') return nexiDsOffer(p);
+    if (p.type === 'deepsearch_start') return nexiDeepSearch(p.question, p.mode, p.leadId, p.leadName, p.costs);
     var el;
     if (p.type === 'note') {
       el = nexiAdd('<div class="nx-prop"><h4>Notiz für ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
@@ -1319,6 +1337,163 @@
         nexiAfterSave(p, saved);
       }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
     });
+  }
+
+  // H11: Hidden-Fact-Vorschläge zu einem Lead (Recherche wie in der Karteikarte, Vorschläge liegen schon am Lead).
+  function nexiHfProposal(p) {
+    var cands = p.candidates || [];
+    var el = nexiAdd('<div class="nx-prop"><h4>Hidden Fact · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
+      (cands.length ? cands.map(function (c, i) {
+        var url = nexiUrl(c.sourceUrl);
+        return '<div class="nx-hf-cand" data-i="' + i + '"><div class="nx-hf-fact">' + esc(c.fact) + '</div>' +
+          (c.opener ? '<div class="small"><b>Gesprächseinstieg:</b> ' + esc(c.opener) + '</div>' : '') +
+          '<div class="small muted">' + (url ? 'Quelle: <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.sourceTitle || nexiHost(url)) + '</a>' : 'ohne Quelle') +
+          (c.certainty !== 'sicher' ? ' · nicht eindeutig belegt' : '') + '</div>' +
+          '<button class="btn small nx-take" type="button">Übernehmen</button></div>';
+      }).join('') + (p.current ? '<div class="small muted">Übernehmen ersetzt den bisherigen Hidden Fact.</div>' : '') +
+        '<div class="hf-btns"><button class="btn small ghost nx-drop" type="button">Alle verwerfen</button></div>'
+      : '<div class="small muted">Keine belastbaren Hidden Facts gefunden.' + (p.notice ? ' ' + esc(p.notice) : '') + '</div>') + '</div>');
+    if (!cands.length) return;
+    function lock(msg) {
+      Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) { b.disabled = true; });
+      var btns = el.querySelector('.hf-btns'); if (btns) btns.outerHTML = msg;
+    }
+    Array.prototype.forEach.call(el.querySelectorAll('.nx-take'), function (btn) {
+      btn.addEventListener('click', function () {
+        var c = cands[Number(btn.parentNode.getAttribute('data-i'))];
+        btn.disabled = true;
+        call('applyHiddenFact', [p.leadId, c.fact, c.opener, nexiUrl(c.sourceUrl), c.sourceTitle || '', 'take']).then(function () {
+          btn.parentNode.classList.add('taken');
+          btn.outerHTML = '<div class="done">✓ Übernommen</div>';
+          lock('');
+          NX.hist.push({ role: 'user', text: '[Hinweis der App: Hidden Fact bei ' + p.leadName + ' übernommen: „' + c.fact + '“]' });
+          toast('Hidden Fact übernommen');
+          nexiRefreshLead(p.leadId);
+        }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+      });
+    });
+    el.querySelector('.nx-drop').addEventListener('click', function () {
+      var b = this; b.disabled = true;
+      call('discardHiddenFactCandidates', [p.leadId]).then(function () {
+        el.classList.add('discarded'); lock('<div class="small muted">Verworfen</div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat die Hidden-Fact-Vorschläge zu ' + p.leadName + ' verworfen.]' });
+        nexiRefreshLead(p.leadId);
+      }).catch(function (e) { b.disabled = false; if (!e.auth) toast(e.message); });
+    });
+  }
+  function nexiRefreshLead(id) {
+    var cur = S.currentLead;
+    if (cur && cur.ID === id && $('leadSheet').classList.contains('open')) {
+      call('lead', [id]).then(function (l) { S.currentLead = l; renderLead(); }).catch(function () { /* still */ });
+    }
+  }
+
+  // H11: Deep Search anbieten – Karte mit Frage (anpassbar), Kosten und Start-Knöpfen. Gestartet wird erst nach Tippen.
+  function nexiDsOffer(p) {
+    var c = p.costs || {}, tv = p.tavily || {};
+    function btn(mode) {
+      var k = c[mode] || {};
+      return '<button class="btn small' + (p.mode === mode ? '' : ' ghost') + ' nx-ds-go" data-mode="' + mode + '" type="button">' +
+        esc(k.label || (mode === 'gross' ? 'Deep Search groß' : 'Deep Search')) + ' · ' + esc(k.price || '') + '</button>';
+    }
+    var el = nexiAdd('<div class="nx-prop nx-ds"><h4>Deep Search' + (p.leadName ? ' · ' + esc(p.leadName) : '') + '</h4>' +
+      '<textarea class="nx-f-text" aria-label="Recherchefrage">' + esc(p.question) + '</textarea>' +
+      '<div class="small muted">Zwei unabhängige Suchstränge (Tavily und Websuche), Abgleich und Belastbarkeit je Aussage. ' +
+      'Deep Search: ' + esc((c.standard || {}).tavily || '') + ', ' + esc((c.standard || {}).duration || '') + '. ' +
+      'Deep Search groß: mehr Teilfragen plus Gegenprüfung, ' + esc((c.gross || {}).tavily || '') + ', ' + esc((c.gross || {}).duration || '') + '.' +
+      (tv.configured ? ' Tavily diesen Monat: ' + esc(tv.used) + ' von ' + esc(tv.limit) + ' Credits genutzt.' : '') +
+      ' Kosten sind Schätzungen.</div>' +
+      '<div class="hf-btns">' + btn('standard') + btn('gross') + '<button class="btn small ghost nx-drop" type="button">Nicht nötig</button></div></div>');
+    function lock(msg) {
+      el.querySelector('textarea').disabled = true;
+      el.querySelector('.hf-btns').outerHTML = msg;
+    }
+    Array.prototype.forEach.call(el.querySelectorAll('.nx-ds-go'), function (b) {
+      b.addEventListener('click', function () {
+        var q = el.querySelector('textarea').value.trim(), mode = b.getAttribute('data-mode');
+        if (!q) { el.querySelector('textarea').focus(); return; }
+        lock('<div class="done">✓ Gestartet: ' + esc((c[mode] || {}).label || 'Deep Search') + '</div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat die ' + ((c[mode] || {}).label || 'Deep Search') + ' gestartet: „' + q + '“]' });
+        nexiDeepSearch(q, mode, p.leadId, p.leadName, c);
+      });
+    });
+    el.querySelector('.nx-drop').addEventListener('click', function () {
+      el.classList.add('discarded'); lock('<div class="small muted">Nicht gestartet</div>');
+      NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat die Deep Search nicht gestartet.]' });
+    });
+  }
+
+  // H11: Deep Search ausführen. Schritte: deepSearchStart (Plan) → deepSearchStep (Suche) → deepSearchStep (Abgleich).
+  // Jeder Schritt ist eine eigene Anfrage; bei einem Fehler lässt sich ab dem letzten Stand weitermachen.
+  function nexiDeepSearch(question, mode, leadId, leadName, costs) {
+    var gen = NX.gen, job = null, k = (costs || {})[mode] || {};
+    var label = mode === 'gross' ? 'Deep Search groß' : 'Deep Search';
+    var el = nexiAdd('<div class="nx-prop nx-ds-run"><h4>' + label + ' läuft</h4>' +
+      '<div class="nx-ds-q">' + esc(question) + '</div>' +
+      '<div class="hf-wait nx-ds-wait"><div class="mini-spin"></div><div class="nx-ds-step">Plane die Recherche …</div></div>' +
+      '<div class="nx-ds-plan small"></div>' +
+      '<div class="small muted">Dauer ' + esc(k.duration || 'einige Minuten') + '. Bitte den Chat geöffnet lassen; du kannst währenddessen weiter mit mir schreiben.</div></div>');
+    function setStep(t) { var x = el.querySelector('.nx-ds-step'); if (x) x.textContent = t; }
+    function fail(e) {
+      if (gen !== NX.gen || e.auth) return;
+      var box = el.querySelector('.nx-ds-wait');
+      box.outerHTML = '<div class="nx-ds-err"><div class="small" style="color:var(--ne-danger)">' + esc(e.message) + '</div>' +
+        '<div class="hf-btns"><button class="btn small nx-retry" type="button">Erneut versuchen</button></div></div>';
+      el.querySelector('.nx-retry').addEventListener('click', function () {
+        el.querySelector('.nx-ds-err').outerHTML = '<div class="hf-wait nx-ds-wait"><div class="mini-spin"></div><div class="nx-ds-step">Setze fort …</div></div>';
+        run();
+      });
+    }
+    function show(st) {
+      job = st;
+      if (st.plan && st.plan.length && !el.querySelector('.nx-ds-plan').innerHTML) {
+        el.querySelector('.nx-ds-plan').innerHTML = '<b>Teilfragen</b><ol>' + st.plan.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ol>';
+      }
+      setStep(st.step || '');
+      nexiScroll();
+    }
+    function next() {
+      if (gen !== NX.gen) return;
+      if (job && job.done) { finish(job.result); return; }
+      call('deepSearchStep', [job.jobId]).then(function (st) { if (gen !== NX.gen) return; show(st); next(); }).catch(fail);
+    }
+    function run() {
+      if (job) { next(); return; }
+      call('deepSearchStart', [question, mode, leadId || '']).then(function (st) { if (gen !== NX.gen) return; show(st); next(); }).catch(fail);
+    }
+    function finish(r) {
+      if (!r) { fail(new Error('Das Ergebnis ist nicht mehr verfügbar.')); return; }
+      el.remove();
+      nexiDsResult(r);
+      NX.hist.push({ role: 'assistant', text: r.histText || r.summary || '' });
+      if (r.leadId && r.note) {
+        var ask = 'Soll ich das Ergebnis als Notiz bei ' + (r.leadName || 'dem Lead') + ' ablegen? Hier ist mein Vorschlag:';
+        nexiBot(ask); NX.hist.push({ role: 'assistant', text: ask });
+        nexiProposal({ type: 'note', leadId: r.leadId, leadName: r.leadName, company: '', text: r.note });
+      } else if (r.findings && r.findings.length) {
+        var ask2 = 'Soll ich das Ergebnis als Notiz bei einem Lead ablegen? Sag mir einfach, bei wem.';
+        nexiBot(ask2); NX.hist.push({ role: 'assistant', text: ask2 });
+      }
+    }
+    run();
+  }
+
+  function nexiDsResult(r) {
+    var rate = { gesichert: 'gesichert', hinweis: 'Hinweis', umstritten: 'umstritten' };
+    function refs(list) { return (list || []).length ? ' <span class="nx-refs">[' + list.map(esc).join('][') + ']</span>' : ''; }
+    nexiAdd('<div class="nx-prop nx-ds-res"><h4>Ergebnis · ' + (r.mode === 'gross' ? 'Deep Search groß' : 'Deep Search') + (r.leadName ? ' · ' + esc(r.leadName) : '') + '</h4>' +
+      '<div class="nx-ds-q">' + esc(r.question) + '</div>' +
+      (r.reading ? '<div class="small muted">Verstanden als: ' + esc(r.reading) + '</div>' : '') +
+      '<p class="nx-ds-sum">' + esc(r.summary) + '</p>' +
+      (r.findings || []).map(function (f) {
+        return '<div class="nx-ds-f"><div class="nx-ds-ft"><span class="nx-rate ' + esc(f.rating) + '">' + esc(rate[f.rating] || f.rating) + '</span> ' + esc(f.title) + '</div>' +
+          '<div>' + esc(f.text) + refs(f.refs) + '</div></div>';
+      }).join('') +
+      (r.contradictions ? '<div class="nx-ds-x"><b>Widersprüche:</b> ' + esc(r.contradictions) + '</div>' : '') +
+      (r.gaps ? '<div class="nx-ds-x"><b>Offene Punkte:</b> ' + esc(r.gaps) + '</div>' : '') +
+      (r.relevance ? '<div class="nx-ds-x"><b>Relevanz für Nexus Ethica:</b> ' + esc(r.relevance) + '</div>' : '') +
+      ((r.notices || []).length ? '<div class="small muted">' + r.notices.map(esc).join(' ') + '</div>' : '') +
+      nexiSourcesHtml(r.sources, true) + '</div>');
   }
 
   // Nach dem Speichern Liste, Aufgaben und ggf. die offene Karteikarte auffrischen.
