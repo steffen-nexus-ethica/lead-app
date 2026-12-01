@@ -392,7 +392,9 @@
   }
 
   function resetNewForm() {
-    ['nFirst', 'nLast', 'nCompany', 'nPosition', 'nEmail', 'nPhone', 'nLinkedIn', 'nNote'].forEach(function (id) { $(id).value = ''; });
+    ['nFirst', 'nLast', 'nCompany', 'nPosition', 'nEmail', 'nPhone', 'nLinkedIn', 'nNote', 'nHqCity', 'nHqCountry'].forEach(function (id) { $(id).value = ''; });
+    $('hqBlock').classList.add('hidden'); $('scanInfo').classList.add('hidden');
+    $('scanBtn').disabled = false; $('scanBtn').textContent = '📷 Visitenkarte scannen';
     fillSelects();
     $('newErr').classList.add('hidden'); $('dupWarn').classList.add('hidden');
     $('newSaveBtn').disabled = false;
@@ -427,19 +429,79 @@
     var input = {
       FirstName: $('nFirst').value.trim(), LastName: $('nLast').value.trim(), Company: $('nCompany').value.trim(),
       Position: $('nPosition').value.trim(), Email: $('nEmail').value.trim(), Phone: phone, PhoneCountry: phoneCountry(phone),
-      LinkedIn: $('nLinkedIn').value.trim(), Stage: $('nStage').value, Owner: $('nOwner').value, Note: $('nNote').value.trim()
+      LinkedIn: $('nLinkedIn').value.trim(), Stage: $('nStage').value, Owner: $('nOwner').value, Note: $('nNote').value.trim(),
+      HqCity: $('nHqCity').value.trim(), HqCountry: $('nHqCountry').value.trim()
     };
     if (!input.FirstName && !input.LastName) { err.textContent = 'Bitte mindestens Vor- oder Nachnamen eingeben.'; err.classList.remove('hidden'); return; }
     if (phone && phone.charAt(0) !== '+') { err.textContent = 'Bitte die Telefonnummer international mit + eingeben, z. B. +49 170 1234567.'; err.classList.remove('hidden'); return; }
     var btn = $('newSaveBtn'); btn.disabled = true;
     call('createLead', [input]).then(function (res) {
-      toast('Lead angelegt');
+      toast(res.hqSet ? 'Lead angelegt, Firmensitz übernommen' : 'Lead angelegt');
       closeSheet('newSheet');
       return loadLeads().then(function () { openLead(res.ID); });
     }).catch(function (e) {
       btn.disabled = false;
       if (!e.auth) { err.textContent = e.message; err.classList.remove('hidden'); $('newSheet').scrollTop = 0; }
     });
+  });
+
+  // ------------------------------------------------------------------ Visitenkarte scannen
+  // Foto am Handy verkleinern (max. 1600 px, JPEG), dann an die Schnittstelle; Claude liest die Karte aus.
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, h = img.naturalHeight, f = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas'); c.width = Math.round(w * f); c.height = Math.round(h * f);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Das Foto konnte nicht geöffnet werden.')); };
+      img.src = url;
+    });
+  }
+
+  function fillIfEmpty(id, v) { if (v && !$(id).value.trim()) $(id).value = v; }
+
+  function applyCard(c) {
+    fillIfEmpty('nFirst', c.FirstName); fillIfEmpty('nLast', c.LastName); fillIfEmpty('nCompany', c.Company);
+    fillIfEmpty('nPosition', c.Position); fillIfEmpty('nEmail', c.Email); fillIfEmpty('nPhone', c.Phone);
+    fillIfEmpty('nLinkedIn', c.LinkedIn);
+    // Firmensitz (nur Stadt + Land; wird übernommen, wenn die Firma noch keinen Firmensitz hat)
+    if (c.City) {
+      fillIfEmpty('nHqCity', c.City); fillIfEmpty('nHqCountry', c.Country);
+      $('hqHint').textContent = c.hqKnown ? 'Für diese Firma ist schon ein Firmensitz hinterlegt, er bleibt unverändert.'
+        : 'Wird als Firmensitz der Firma übernommen (Lead-Karte).';
+      $('hqBlock').classList.remove('hidden');
+    }
+    // Erste Notiz: Webseite, zweite Telefonnummer, vollständige Adresse
+    var lines = [];
+    if (c.Website) lines.push('Webseite: ' + c.Website);
+    if (c.Phone2) lines.push('Weitere Telefonnummer: ' + c.Phone2);
+    var addr = [c.Street, [c.Zip, c.City].filter(Boolean).join(' '), c.Country].filter(Boolean).join(', ');
+    if (addr) lines.push('Adresse: ' + addr);
+    if (lines.length) {
+      var block = 'Von der Visitenkarte:\n' + lines.join('\n');
+      var cur = $('nNote').value.trim();
+      $('nNote').value = cur ? cur + '\n\n' + block : block;
+    }
+    checkDup();
+  }
+
+  $('scanBtn').addEventListener('click', function () { $('scanInput').value = ''; $('scanInput').click(); });
+  $('scanInput').addEventListener('change', function () {
+    var file = this.files && this.files[0]; if (!file) return;
+    var btn = $('scanBtn'), info = $('scanInfo'), err = $('newErr');
+    err.classList.add('hidden'); info.classList.add('hidden');
+    btn.disabled = true; btn.textContent = 'Visitenkarte wird gelesen …';
+    shrinkPhoto(file).then(function (b64) { return call('scanCard', [b64, 'image/jpeg']); }).then(function (c) {
+      applyCard(c || {});
+      info.textContent = 'Ausgelesen – bitte kurz prüfen und dann speichern.'; info.classList.remove('hidden');
+    }).catch(function (e) {
+      if (!e.auth) { err.textContent = e.message; err.classList.remove('hidden'); $('newSheet').scrollTop = 0; }
+    }).then(function () { btn.disabled = false; btn.textContent = '📷 Neue Visitenkarte scannen'; });
   });
 
   // ------------------------------------------------------------------ Aufgaben

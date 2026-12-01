@@ -395,6 +395,9 @@
     <main>
       <form id="newForm" autocomplete="off">
         <div id="newErr" class="err hidden"></div>
+        <button class="btn ghost block" type="button" id="scanBtn" style="margin-bottom:6px">📷 Visitenkarte scannen</button>
+        <input type="file" id="scanInput" accept="image/*" capture="environment" class="hidden">
+        <div id="scanInfo" class="muted small hidden" style="margin-bottom:12px"></div>
         <div id="dupWarn" class="warn hidden"></div>
         <div class="grid2">
           <div class="field"><label for="nFirst">Vorname</label><input id="nFirst" autocapitalize="words"></div>
@@ -405,6 +408,13 @@
         <div class="field"><label for="nEmail">E-Mail</label><input id="nEmail" type="email" inputmode="email" autocapitalize="off"></div>
         <div class="field"><label for="nPhone">Telefon (international, z. B. +49 170 1234567)</label><input id="nPhone" type="tel" inputmode="tel" placeholder="+49 …"></div>
         <div class="field"><label for="nLinkedIn">LinkedIn-Profil</label><input id="nLinkedIn" type="url" inputmode="url" autocapitalize="off" placeholder="https://www.linkedin.com/in/…"></div>
+        <div id="hqBlock" class="hidden">
+          <div class="grid2">
+            <div class="field"><label for="nHqCity">Firmensitz – Stadt</label><input id="nHqCity" autocapitalize="words"></div>
+            <div class="field"><label for="nHqCountry">Land</label><input id="nHqCountry" autocapitalize="words"></div>
+          </div>
+          <div id="hqHint" class="muted small" style="margin:-4px 0 12px"></div>
+        </div>
         <div class="grid2">
           <div class="field"><label for="nStage">Pipeline-Stufe</label><select id="nStage"></select></div>
           <div class="field"><label for="nOwner">Betreut von</label><select id="nOwner"></select></div>
