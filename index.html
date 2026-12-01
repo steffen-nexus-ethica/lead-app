@@ -133,6 +133,16 @@
     .hf { border-left: 4px solid var(--ne-accent); background: linear-gradient(0deg, var(--ne-accent-soft), var(--ne-accent-soft)), var(--ne-surface); }
     .hf p { margin: 0 0 8px; }
     .hf .opener { font-style: italic; }
+    .hf .hf-src { display: inline-block; margin-bottom: 6px; word-break: break-word; }
+    .hf .hf-meta { margin-bottom: 4px; }
+    .hf-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .hf-wait { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--ne-muted); margin-top: 12px; }
+    .mini-spin { flex-shrink: 0; width: 16px; height: 16px; margin-top: 1px; border: 2px solid var(--ne-border); border-top-color: var(--ne-accent); border-radius: 50%; animation: spin .8s linear infinite; }
+    .hf-cands { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--ne-border); }
+    .hf-cands-title { margin: 8px 0 2px; font-weight: 700; }
+    .hf-cand { background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: var(--ne-radius); padding: 11px 13px; margin-top: 10px; }
+    .hf .field { margin-bottom: 10px; }
+    .btn-link { border: none; background: none; padding: 10px 0 0; color: var(--ne-muted); font-size: 13px; text-decoration: underline; }
 
     select.stage { width: 100%; padding: 12px 14px; border-radius: var(--ne-radius); border: 1px solid var(--ne-border);
       background: var(--ne-surface); font-size: 16px; font-weight: 700; appearance: none; -webkit-appearance: none;

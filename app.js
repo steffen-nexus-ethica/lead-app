@@ -263,7 +263,7 @@
   // ------------------------------------------------------------------ Lead-Karteikarte
   function openLead(id) {
     var preview = S.leads.filter(function (l) { return l.ID === id; })[0];
-    S.currentLead = null;
+    S.currentLead = null; hfEdit = null;
     $('leadDetail').innerHTML = preview ? heroHtml(preview) + '<div class="spinner"></div>' : '<div class="spinner"></div>';
     openSheet('leadSheet');
     call('lead', [id]).then(function (l) {
@@ -297,14 +297,7 @@
       S.stages.map(function (s) { return '<option value="' + esc(s.key) + '"' + (s.key === l.Stage ? ' selected' : '') + '>' + esc(s.label) + '</option>'; }).join('') +
       '</select></div>';
 
-    if (l.HiddenFact) {
-      var src = l.HiddenFactSource && safeUrl(l.HiddenFactSource.url);
-      h += '<div class="card section hf"><h3>💡 Hidden Fact' + (l.HiddenFactStatus === 'ki_unbestaetigt' ? ' · unbestätigt' : '') + '</h3>' +
-        '<p>' + esc(l.HiddenFact) + '</p>' +
-        (l.HiddenFactOpener ? '<p class="opener">„' + esc(l.HiddenFactOpener) + '“</p>' : '') +
-        (src ? '<a class="small muted" href="' + esc(src) + '" target="_blank" rel="noopener">Quelle: ' + esc(l.HiddenFactSource.title || src) + '</a>' : '') +
-        '</div>';
-    }
+    h += '<div class="card section hf" id="ldHf"></div>';
 
     h += '<div class="card section"><h3>Notiz hinzufügen</h3>' +
       '<textarea class="note" id="ldNote" placeholder="Was ist passiert? z. B. Telefonat, Treffen, nächster Schritt …"></textarea>' +
@@ -337,6 +330,7 @@
 
     h += '<div class="card section"><h3>Verlauf (' + (l.comments || []).length + ')</h3><div id="ldComments">' + commentsHtml(l.comments) + '</div></div>';
     $('leadDetail').innerHTML = h;
+    renderHf();
 
     $('ldStage').addEventListener('change', function () {
       var sel = this, prev = l.Stage, val = sel.value;
@@ -361,6 +355,138 @@
         if (row) { row.commentsCount = (row.commentsCount || 0) + 1; row.UpdatedAt = new Date().toISOString(); row.InteractionStatus = 'hot'; renderLeads(); }
         toast('Notiz gespeichert');
       }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+    });
+  }
+
+  // ------------------------------------------------------------------ Hidden Fact (seit 01.12.2026)
+  // Gleiche Funktionen wie am Computer, nur für einzelne Leads: recherchieren (2–3 Vorschläge mit Quelle),
+  // übernehmen, anpassen, selbst eintragen, bestätigen, entfernen. Sammel-Recherche und PDF bleiben am Computer.
+  var HF_LABEL = { ki_unbestaetigt: 'KI · unbestätigt', bestaetigt: 'bestätigt', manuell: 'manuell' };
+  var hfRunning = {};   // Lead-ID -> true, solange eine Recherche läuft
+  var hfEdit = null;    // null oder { fact, opener, url, title, isNew }
+
+  function hfSourceLink(url, title) {
+    var u = safeUrl(url);
+    return u ? '<a class="small muted hf-src" href="' + esc(u) + '" target="_blank" rel="noopener">Quelle: ' + esc(title || u) + '</a>' : '';
+  }
+  function hfApplyState(l, st) {
+    ['HiddenFact', 'HiddenFactOpener', 'HiddenFactSource', 'HiddenFactStatus', 'HiddenFactBy', 'HiddenFactAt', 'HiddenFactCandidates']
+      .forEach(function (k) { l[k] = st[k]; });
+    var row = S.leads.filter(function (x) { return x.ID === l.ID; })[0];
+    if (row && row.HasHiddenFact !== !!st.HiddenFact) { row.HasHiddenFact = !!st.HiddenFact; renderLeads(); }
+  }
+
+  function renderHf() {
+    var box = $('ldHf'), l = S.currentLead;
+    if (!box || !l) return;
+    var h = '<h3>💡 Hidden Fact</h3>';
+    if (hfEdit) {
+      h += '<div class="field"><label for="hfFact">Hidden Fact</label><textarea id="hfFact" rows="3">' + esc(hfEdit.fact) + '</textarea></div>' +
+        '<div class="field"><label for="hfOpener">Gesprächseinstieg</label><textarea id="hfOpener" rows="2">' + esc(hfEdit.opener) + '</textarea></div>' +
+        '<div class="field"><label for="hfUrl">Quelle (Link, optional)</label><input id="hfUrl" type="url" inputmode="url" value="' + esc(hfEdit.url) + '"></div>' +
+        '<div class="hf-btns"><button class="btn" id="hfSave" type="button">Speichern</button>' +
+        '<button class="btn ghost" id="hfCancel" type="button">Abbrechen</button></div>';
+      box.innerHTML = h;
+      $('hfSave').addEventListener('click', hfSave);
+      $('hfCancel').addEventListener('click', function () { hfEdit = null; renderHf(); });
+      $('hfFact').focus();
+      return;
+    }
+    if (l.HiddenFact) {
+      var meta = [HF_LABEL[l.HiddenFactStatus] || '', l.HiddenFactBy || '', l.HiddenFactAt ? fmtDate(l.HiddenFactAt) : ''].filter(Boolean).join(' · ');
+      var old = l.HiddenFactAt && (Date.now() - new Date(l.HiddenFactAt).getTime() > 365 * 864e5);
+      h += '<p>' + esc(l.HiddenFact) + '</p>' +
+        (l.HiddenFactOpener ? '<p class="opener">„' + esc(l.HiddenFactOpener) + '“</p>' : '') +
+        (l.HiddenFactSource ? hfSourceLink(l.HiddenFactSource.url, l.HiddenFactSource.title) : '') +
+        (meta ? '<div class="small muted hf-meta">' + esc(meta) + (old ? ' · <b>evtl. veraltet</b>' : '') + '</div>' : '');
+    } else {
+      h += '<p class="muted small">Noch kein Hidden Fact.</p>';
+    }
+    var running = !!hfRunning[l.ID];
+    h += '<div class="hf-btns">' +
+      (l.HiddenFactStatus === 'ki_unbestaetigt' && l.HiddenFact ? '<button class="btn small" id="hfConfirm" type="button">✓ Bestätigen</button>' : '') +
+      '<button class="btn small' + (l.HiddenFact || (l.HiddenFactCandidates || []).length ? ' ghost' : '') + '" id="hfResearch" type="button"' + (running ? ' disabled' : '') + '>' +
+      (running ? 'Recherche läuft …' : (l.HiddenFact || (l.HiddenFactCandidates || []).length ? '🔎 Neu recherchieren' : '🔎 Recherchieren')) + '</button>' +
+      '<button class="btn small ghost" id="hfEditBtn" type="button">' + (l.HiddenFact ? '✏️ Bearbeiten' : '✏️ Selbst eintragen') + '</button></div>';
+    if (running) h += '<div class="hf-wait"><span class="mini-spin"></span>Die KI sucht öffentliche Quellen. Das dauert meist 20–60 Sekunden. Du kannst die Karteikarte schließen, die Vorschläge bleiben gespeichert.</div>';
+
+    var cands = l.HiddenFactCandidates || [];
+    if (cands.length && !running) {
+      h += '<div class="hf-cands"><div class="small muted hf-cands-title">Vorschläge der KI – bitte prüfen</div>' + cands.map(function (c, i) {
+        return '<div class="hf-cand"><p>' + esc(c.fact) + (c.certainty === 'wahrscheinlich' ? ' <span class="small muted">(wahrscheinlich)</span>' : '') + '</p>' +
+          (c.opener ? '<p class="opener">„' + esc(c.opener) + '“</p>' : '') + hfSourceLink(c.sourceUrl, c.sourceTitle) +
+          '<div class="hf-btns"><button class="btn small" type="button" data-hf-take="' + i + '">Übernehmen</button>' +
+          '<button class="btn small ghost" type="button" data-hf-adapt="' + i + '">Anpassen</button></div></div>';
+      }).join('') + '<button class="btn-link" id="hfDiscard" type="button">Vorschläge verwerfen</button></div>';
+    }
+    box.innerHTML = h;
+
+    $('hfResearch').addEventListener('click', hfResearch);
+    $('hfEditBtn').addEventListener('click', function () {
+      var src = l.HiddenFactSource || {};
+      hfEdit = { fact: l.HiddenFact || '', opener: l.HiddenFactOpener || '', url: src.url || '', title: src.title || '', isNew: !l.HiddenFact };
+      renderHf();
+    });
+    if ($('hfConfirm')) $('hfConfirm').addEventListener('click', function () { hfCall(this, 'confirmHiddenFact', [l.ID], 'Hidden Fact bestätigt'); });
+    if ($('hfDiscard')) $('hfDiscard').addEventListener('click', function () { hfCall(this, 'discardHiddenFactCandidates', [l.ID], 'Vorschläge verworfen'); });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-hf-take]'), function (b) {
+      b.addEventListener('click', function () {
+        var c = cands[Number(b.getAttribute('data-hf-take'))];
+        hfCall(b, 'applyHiddenFact', [l.ID, c.fact, c.opener, c.sourceUrl, c.sourceTitle, 'take'], 'Hidden Fact übernommen');
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-hf-adapt]'), function (b) {
+      b.addEventListener('click', function () {
+        var c = cands[Number(b.getAttribute('data-hf-adapt'))];
+        hfEdit = { fact: c.fact, opener: c.opener, url: c.sourceUrl, title: c.sourceTitle, isNew: false };
+        renderHf();
+      });
+    });
+  }
+
+  function hfCall(btn, action, args, okMsg) {
+    var l = S.currentLead;
+    if (btn) btn.disabled = true;
+    return call(action, args).then(function (st) {
+      hfApplyState(l, st);
+      if (S.currentLead === l) renderHf();
+      toast(okMsg);
+    }).catch(function (e) { if (btn) btn.disabled = false; if (!e.auth) toast(e.message); });
+  }
+
+  function hfSave() {
+    var l = S.currentLead;
+    var fact = $('hfFact').value.trim(), opener = $('hfOpener').value.trim(), url = $('hfUrl').value.trim();
+    if (url && !safeUrl(url)) { toast('Der Link sieht nicht gültig aus.'); $('hfUrl').focus(); return; }
+    if (!fact && !l.HiddenFact) { $('hfFact').focus(); return; }
+    if (!fact && !window.confirm('Hidden Fact entfernen?')) return;
+    var title = (hfEdit && url === hfEdit.url) ? hfEdit.title : '';
+    var btn = $('hfSave');
+    btn.disabled = true;
+    call('applyHiddenFact', [l.ID, fact, opener, url, title, 'manual']).then(function (st) {
+      hfEdit = null;
+      hfApplyState(l, st);
+      if (S.currentLead === l) renderHf();
+      toast(fact ? 'Hidden Fact gespeichert' : 'Hidden Fact entfernt');
+    }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+  }
+
+  function hfResearch() {
+    var l = S.currentLead;
+    if (!l || hfRunning[l.ID]) return;
+    hfRunning[l.ID] = true;
+    renderHf();
+    call('researchHiddenFact', [l.ID]).then(function (st) {
+      delete hfRunning[l.ID];
+      hfApplyState(l, st);
+      var n = (st.HiddenFactCandidates || []).length;
+      if (S.currentLead === l) renderHf();
+      var msg = n ? n + (n === 1 ? ' Vorschlag' : ' Vorschläge') + ' für ' + fullName(l) : 'Keine belastbaren Fakten zu ' + fullName(l) + ' gefunden.';
+      toast(st.notice ? msg + ' ' + st.notice : msg);
+    }).catch(function (e) {
+      delete hfRunning[l.ID];
+      if (S.currentLead === l) renderHf();
+      if (!e.auth) toast(e.message);
     });
   }
 
