@@ -1273,13 +1273,37 @@
           return '<option value="' + esc(u.name) + '"' + (u.name === p.assignedTo ? ' selected' : '') + '>' + esc(u.name) + '</option>';
         }).join('') + '</select></div>' +
         '<div class="hf-btns"><button class="btn small nx-save" type="button">Speichern</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    } else if (p.type === 'update') {
+      // H10: Kontaktdaten direkt im Feld des Leads – Vorschau „alt → neu“, gespeichert erst nach Bestätigung.
+      el = nexiAdd('<div class="nx-prop"><h4>Kontaktdaten · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
+        (p.changes || []).map(function (c) {
+          return '<div class="nx-chg"><div class="nx-chg-l">' + esc(c.label) + '</div>' +
+            '<div class="nx-chg-old">' + (c.old ? esc(c.old) : '<i>bisher leer</i>') + '</div>' +
+            '<div class="nx-chg-new">→ ' + esc(c['new']) + '</div></div>';
+        }).join('') +
+        ((p.changes || []).some(function (c) { return c.old; }) ? '<div class="small muted">Vorhandene Werte werden überschrieben.</div>' : '') +
+        '<div class="hf-btns"><button class="btn small nx-save" type="button">Übernehmen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
     } else return;
+    var kind = p.type === 'note' ? 'Notiz' : (p.type === 'task' ? 'Aufgabe' : 'Kontaktdaten-Änderung');
     el.querySelector('.nx-drop').addEventListener('click', function () {
       el.classList.add('discarded');
       el.querySelector('.hf-btns').outerHTML = '<div class="small muted">Verworfen</div>';
       Array.prototype.forEach.call(el.querySelectorAll('textarea,input,select'), function (f) { f.disabled = true; });
-      NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat den Vorschlag verworfen: ' + (p.type === 'note' ? 'Notiz' : 'Aufgabe') + '.]' });
+      NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat den Vorschlag verworfen: ' + kind + '.]' });
     });
+    if (p.type === 'update') {
+      el.querySelector('.nx-save').addEventListener('click', function () {
+        var btn = this; btn.disabled = true;
+        call('updateLeadFields', [p.leadId, p.values || {}]).then(function (saved) {
+          el.querySelector('.hf-btns').outerHTML = '<div class="done">✓ Gespeichert</div>';
+          NX.hist.push({ role: 'user', text: '[Hinweis der App: Kontaktdaten bei ' + p.leadName + ' wurden gespeichert: ' +
+            (p.changes || []).map(function (c) { return c.label + ' = ' + c['new']; }).join('; ') + ']' });
+          toast('Kontaktdaten gespeichert');
+          nexiAfterSave(p, saved);
+        }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+      });
+      return;
+    }
     el.querySelector('.nx-save').addEventListener('click', function () {
       var btn = this, text = el.querySelector('.nx-f-text').value.trim();
       if (!text) { el.querySelector('.nx-f-text').focus(); return; }
@@ -1306,6 +1330,15 @@
       if (cur && cur.ID === p.leadId && saved) {
         cur.comments = [saved].concat(cur.comments || []);
         if (leadOpen && $('ldComments')) $('ldComments').innerHTML = commentsHtml(cur.comments);
+      }
+    } else if (p.type === 'update') {
+      var lr = S.leads.filter(function (x) { return x.ID === p.leadId; })[0];
+      if (lr && saved) {
+        ['Position', 'Company', 'Email', 'Phone', 'HomeCity'].forEach(function (k) { if (saved[k] !== undefined) lr[k] = saved[k]; });
+        lr.UpdatedAt = new Date().toISOString(); renderLeads();
+      }
+      if (cur && leadOpen && cur.ID === p.leadId) {
+        call('lead', [cur.ID]).then(function (l) { S.currentLead = l; renderLead(); }).catch(function () { /* still */ });
       }
     } else {
       if (S.tasks || S.tab === 'tasks') loadTasks().catch(function () { /* still */ });
