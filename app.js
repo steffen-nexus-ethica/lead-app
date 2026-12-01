@@ -1265,6 +1265,7 @@
       NX.hist.push({ role: 'assistant', text: reply + (srcs.length ? '\n\nQuellen: ' + srcs.map(function (x) { return x.url; }).join(' ') : '') });
       nexiBot(reply, '', srcs);
       ((res && res.proposals) || []).forEach(nexiProposal);
+      if (res && res.searchChoice) nexiChoice(res.searchChoice);
     }).catch(function (e) {
       typing.remove();
       NX.busy = false; nexiInputChanged();
@@ -1388,38 +1389,45 @@
     }
   }
 
-  // H11: Deep Search anbieten – Karte mit Frage (anpassbar), Kosten und Start-Knöpfen. Gestartet wird erst nach Tippen.
-  function nexiDsOffer(p) {
-    var c = p.costs || {}, tv = p.tavily || {};
-    function btn(mode) {
-      var k = c[mode] || {};
-      return '<button class="btn small' + (p.mode === mode ? '' : ' ghost') + ' nx-ds-go" data-mode="' + mode + '" type="button">' +
-        esc(k.label || (mode === 'gross' ? 'Deep Search groß' : 'Deep Search')) + ' · ' + esc(k.price || '') + '</button>';
-    }
-    var el = nexiAdd('<div class="nx-prop nx-ds"><h4>Deep Search' + (p.leadName ? ' · ' + esc(p.leadName) : '') + '</h4>' +
-      '<textarea class="nx-f-text" aria-label="Recherchefrage">' + esc(p.question) + '</textarea>' +
-      '<div class="small muted">Zwei unabhängige Suchstränge (Tavily und Websuche), Abgleich und Belastbarkeit je Aussage. ' +
-      'Deep Search: ' + esc((c.standard || {}).tavily || '') + ', ' + esc((c.standard || {}).duration || '') + '. ' +
-      'Deep Search groß: mehr Teilfragen plus Gegenprüfung, ' + esc((c.gross || {}).tavily || '') + ', ' + esc((c.gross || {}).duration || '') + '.' +
-      (tv.configured ? ' Tavily diesen Monat: ' + esc(tv.used) + ' von ' + esc(tv.limit) + ' Credits genutzt.' : '') +
-      ' Kosten sind Schätzungen.</div>' +
-      '<div class="hf-btns">' + btn('standard') + btn('gross') + '<button class="btn small ghost nx-drop" type="button">Nicht nötig</button></div></div>');
-    function lock(msg) {
-      el.querySelector('textarea').disabled = true;
-      el.querySelector('.hf-btns').outerHTML = msg;
-    }
-    Array.prototype.forEach.call(el.querySelectorAll('.nx-ds-go'), function (b) {
-      b.addEventListener('click', function () {
-        var q = el.querySelector('textarea').value.trim(), mode = b.getAttribute('data-mode');
-        if (!q) { el.querySelector('textarea').focus(); return; }
-        lock('<div class="done">✓ Gestartet: ' + esc((c[mode] || {}).label || 'Deep Search') + '</div>');
-        NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat die ' + ((c[mode] || {}).label || 'Deep Search') + ' gestartet: „' + q + '“]' });
-        nexiDeepSearch(q, mode, p.leadId, p.leadName, c);
-      });
+  // H11b: Auswahlbox direkt im Chat – Standardsuche / Deep Search / Extra Deep Search, jeweils mit Kosten.
+  // Erscheint nach jeder Websuche von Nexi oder wenn er eine Deep Search anbietet. Gestartet wird erst nach Tippen.
+  function nexiDsOffer(p) { // ältere Antworten (Karte „deepsearch“) wie die neue Auswahlbox behandeln
+    nexiChoice({ question: p.question, recommended: p.mode, webDone: false, leadId: p.leadId, leadName: p.leadName, costs: p.costs, tavily: p.tavily });
+  }
+  function nexiChoice(o) {
+    var c = o.costs || {}, tv = o.tavily || {}, rec = o.recommended === 'gross' ? 'gross' : 'standard';
+    // Nur die jüngste Auswahlbox ist aktiv.
+    Array.prototype.forEach.call(document.querySelectorAll('#nexiLog .nx-choice:not(.closed)'), function (old) {
+      old.classList.add('closed'); Array.prototype.forEach.call(old.querySelectorAll('button,textarea'), function (x) { x.disabled = true; });
     });
-    el.querySelector('.nx-drop').addEventListener('click', function () {
-      el.classList.add('discarded'); lock('<div class="small muted">Nicht gestartet</div>');
-      NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat die Deep Search nicht gestartet.]' });
+    function opt(mode, label, price, sub) {
+      return '<button class="nx-opt' + (mode === rec ? ' rec' : '') + '" data-mode="' + mode + '" type="button"><span class="nx-opt-l">' + esc(label) +
+        (mode === rec ? ' <span class="nx-opt-tag">empfohlen</span>' : '') + '</span><span class="nx-opt-p">' + esc(price) + '</span>' +
+        (sub ? '<span class="nx-opt-s">' + esc(sub) + '</span>' : '') + '</button>';
+    }
+    var cs = c.standard || {}, cg = c.gross || {}, cw = c.web || {};
+    var el = nexiAdd('<div class="nx-prop nx-choice"><h4>Wie gründlich soll ich suchen?' + (o.leadName ? ' · ' + esc(o.leadName) : '') + '</h4>' +
+      '<textarea class="nx-f-text nx-choice-q" rows="2" aria-label="Recherchefrage">' + esc(o.question || '') + '</textarea>' +
+      opt('web', o.webDone ? 'Standardsuche reicht' : 'Standardsuche', o.webDone ? 'erledigt' : (cw.price || 'wenige Cent'),
+        o.webDone ? 'Die Antwort oben kommt aus der normalen Websuche.' : 'Schnelle Websuche mit Quellen') +
+      opt('standard', cs.label || 'Deep Search', cs.price || '', 'Zwei Suchstränge, Abgleich, ' + (cs.tavily || '') + ', ' + (cs.duration || '')) +
+      opt('gross', cg.label || 'Extra Deep Search', cg.price || '', 'Mehr Teilfragen plus Gegenprüfung, ' + (cg.tavily || '') + ', ' + (cg.duration || '')) +
+      '<div class="small muted">Kosten sind Schätzungen.' + (tv.configured ? ' Tavily diesen Monat: ' + esc(tv.used) + ' von ' + esc(tv.limit) + ' Credits.' : '') + '</div></div>');
+    Array.prototype.forEach.call(el.querySelectorAll('.nx-opt'), function (b) {
+      b.addEventListener('click', function () {
+        var mode = b.getAttribute('data-mode'), q = el.querySelector('textarea').value.trim();
+        if (!q && !(mode === 'web' && o.webDone)) { el.querySelector('textarea').focus(); return; }
+        el.classList.add('closed');
+        Array.prototype.forEach.call(el.querySelectorAll('button,textarea'), function (x) { x.disabled = true; });
+        b.classList.add('chosen');
+        if (mode === 'web') {
+          if (o.webDone) { NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat „Standardsuche reicht“ gewählt.]' }); return; }
+          $('nexiText').value = 'Bitte mit der Standardsuche im Web recherchieren: ' + q; nexiInputChanged(); nexiSend(); return;
+        }
+        var label = mode === 'gross' ? (cg.label || 'Extra Deep Search') : (cs.label || 'Deep Search');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat die ' + label + ' gestartet: „' + q + '“]' });
+        nexiDeepSearch(q, mode, o.leadId, o.leadName, c);
+      });
     });
   }
 
@@ -1427,7 +1435,7 @@
   // Jeder Schritt ist eine eigene Anfrage; bei einem Fehler lässt sich ab dem letzten Stand weitermachen.
   function nexiDeepSearch(question, mode, leadId, leadName, costs) {
     var gen = NX.gen, job = null, k = (costs || {})[mode] || {};
-    var label = mode === 'gross' ? 'Deep Search groß' : 'Deep Search';
+    var label = mode === 'gross' ? 'Extra Deep Search' : 'Deep Search';
     var el = nexiAdd('<div class="nx-prop nx-ds-run"><h4>' + label + ' läuft</h4>' +
       '<div class="nx-ds-q">' + esc(question) + '</div>' +
       '<div class="hf-wait nx-ds-wait"><div class="mini-spin"></div><div class="nx-ds-step">Plane die Recherche …</div></div>' +
@@ -1481,7 +1489,7 @@
   function nexiDsResult(r) {
     var rate = { gesichert: 'gesichert', hinweis: 'Hinweis', umstritten: 'umstritten' };
     function refs(list) { return (list || []).length ? ' <span class="nx-refs">[' + list.map(esc).join('][') + ']</span>' : ''; }
-    nexiAdd('<div class="nx-prop nx-ds-res"><h4>Ergebnis · ' + (r.mode === 'gross' ? 'Deep Search groß' : 'Deep Search') + (r.leadName ? ' · ' + esc(r.leadName) : '') + '</h4>' +
+    nexiAdd('<div class="nx-prop nx-ds-res"><h4>Ergebnis · ' + (r.mode === 'gross' ? 'Extra Deep Search' : 'Deep Search') + (r.leadName ? ' · ' + esc(r.leadName) : '') + '</h4>' +
       '<div class="nx-ds-q">' + esc(r.question) + '</div>' +
       (r.reading ? '<div class="small muted">Verstanden als: ' + esc(r.reading) + '</div>' : '') +
       '<p class="nx-ds-sum">' + esc(r.summary) + '</p>' +
