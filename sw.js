@@ -1,6 +1,6 @@
 // Service Worker der Handy-App: hält nur die App-Dateien offline bereit, NIE Daten aus dem Lead Generator.
 // Bei einer neuen Version CACHE hochzählen, dann laden alle Handys die neuen Dateien.
-var CACHE = 'ne-leads-v3';
+var CACHE = 'ne-leads-v4';
 var SHELL = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
 
@@ -16,7 +16,8 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(req).then(function (res) {
+  // cache: 'no-cache' = beim Server nachfragen statt bis zu 10 Min. aus dem Browser-Speicher (GitHub Pages) zu laden.
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(function (res) {
     var copy = res.clone();
     caches.open(CACHE).then(function (c) { c.put(req, copy); });
     return res;
