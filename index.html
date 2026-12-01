@@ -60,6 +60,27 @@
     .tab.active { color: var(--ne-text); }
     .tab.active .ico { filter: none; opacity: 1; }
     .tab.active::before { content: ''; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--ne-accent); }
+    /* Startbildschirm */
+    .home-hello { margin: 4px 2px 14px; }
+    .home-greet { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+    .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .home-tile { background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: var(--ne-radius-lg); box-shadow: var(--ne-shadow);
+      padding: 16px 14px 14px; min-height: 150px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer;
+      -webkit-tap-highlight-color: transparent; position: relative; }
+    .home-tile:active { transform: scale(.98); background: var(--ne-accent-soft); }
+    .ht-ico { font-size: 28px; line-height: 1; margin-bottom: 8px; }
+    .ht-t { font-weight: 800; font-size: 16px; }
+    .ht-n { font-size: 26px; font-weight: 800; line-height: 1.15; margin-top: 2px; }
+    .ht-s { font-size: 12.5px; color: var(--ne-muted); line-height: 1.3; }
+    .ht-s.ht-warn { color: var(--ne-danger); font-weight: 700; }
+    .ht-near { margin-top: auto; border: none; background: var(--ne-accent); color: var(--ne-text); font: inherit; font-weight: 800; font-size: 13px;
+      border-radius: 999px; padding: 7px 11px; }
+    .home-nexi { margin-top: 14px; width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; border: 2px solid var(--ne-accent);
+      background: var(--ne-surface); border-radius: var(--ne-radius-lg); padding: 12px 14px; font: inherit; color: var(--ne-text); box-shadow: 0 0 0 4px var(--ne-accent-soft); }
+    .home-nexi img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+    .home-nexi > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .home-nexi b { font-size: 16px; }
+    .home-nexi-go { font-size: 26px; color: var(--ne-muted); }
     .badge-count { position: absolute; top: 7px; left: calc(50% + 6px); background: var(--ne-danger); color: #fff; font-size: 10.5px;
       font-weight: 800; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; display: grid; place-items: center; }
 
@@ -407,7 +428,7 @@
   <div id="appView" class="hidden">
     <header class="topbar">
       <span class="logo"></span>
-      <h1 id="viewTitle">Leads</h1>
+      <h1 id="viewTitle">Start</h1>
       <button class="iconbtn" id="refreshBtn" aria-label="Aktualisieren">↻</button>
       <button class="avatar" id="avatarBtn" aria-label="Konto"></button>
       <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
@@ -419,7 +440,19 @@
     </div>
 
     <main>
-      <section id="tab-leads">
+      <!-- Startbildschirm (seit 01.12.2026): vier Kacheln und Nexi -->
+      <section id="tab-home">
+        <div class="home-hello"><div class="home-greet" id="homeGreet">Hallo!</div><div class="small muted" id="homeDate"></div></div>
+        <div class="home-grid">
+          <div class="home-tile" role="button" tabindex="0" data-go="leads"><span class="ht-ico">👥</span><span class="ht-t">Leads</span><span class="ht-n" id="homeLeads">–</span><span class="ht-s" id="homeLeadsSub">&nbsp;</span></div>
+          <div class="home-tile" role="button" tabindex="0" data-go="map"><span class="ht-ico">🗺️</span><span class="ht-t">Karte</span><span class="ht-s">Firmensitze und Wohnorte</span><button class="ht-near" type="button" id="homeNear">📍 In meiner Nähe</button></div>
+          <div class="home-tile" role="button" tabindex="0" data-go="tasks"><span class="ht-ico">✅</span><span class="ht-t">Aufgaben</span><span class="ht-n" id="homeTasks">–</span><span class="ht-s" id="homeTasksSub">&nbsp;</span></div>
+          <div class="home-tile" role="button" tabindex="0" data-go="notifs"><span class="ht-ico">🔔</span><span class="ht-t">Mitteilungen</span><span class="ht-n" id="homeNotifs">–</span><span class="ht-s" id="homeNotifsSub">&nbsp;</span></div>
+        </div>
+        <button class="home-nexi" type="button" data-nexi><img src="icons/nexi.jpg" alt=""><span><b>Nexi fragen</b><span class="small muted">Leads, Aufgaben, Notizen oder Recherche im Web</span></span><span class="home-nexi-go">›</span></button>
+      </section>
+
+      <section id="tab-leads" class="hidden">
         <input id="leadSearch" class="search" type="search" placeholder="Name, Firma, Position …" autocomplete="off">
         <div class="chips" id="leadChips">
           <button class="chip active" data-f="all">Alle</button>
@@ -480,7 +513,8 @@
     <button class="fab" id="newLeadBtn"><span style="font-size:20px;line-height:1">＋</span> Neuer Lead</button>
 
     <nav class="tabbar">
-      <button class="tab active" data-tab="leads"><span class="ico">👥</span>Leads</button>
+      <button class="tab active" data-tab="home"><span class="ico">🏠</span>Start</button>
+      <button class="tab" data-tab="leads"><span class="ico">👥</span>Leads</button>
       <button class="tab" data-tab="map"><span class="ico">🗺️</span>Karte</button>
       <button class="tab" data-tab="tasks"><span class="ico">✅</span>Aufgaben</button>
       <button class="tab" data-tab="notifs"><span class="ico">🔔</span>Mitteilungen<span class="badge-count hidden" id="notifBadge"></span></button>
