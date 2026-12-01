@@ -176,12 +176,14 @@
   function startApp() {
     $('loginView').classList.add('hidden');
     $('appView').classList.remove('hidden');
+    switchTab('home'); // Startbildschirm bei jedem neuen Öffnen; aus dem Hintergrund bleibt die App, wo sie war
     var cached = load(LEADS_KEY);
     if (cached) { try { S.leads = JSON.parse(cached) || []; renderLeads(); } catch (e) { /* egal */ } }
     call('bootstrap').then(function (b) {
       S.me = b.currentUser; S.stages = b.stages || []; S.users = b.users || [];
       renderMe(); setBadge(b.unread);
       fillSelects();
+      loadTasks().catch(function () { /* Zahlen auf dem Startbildschirm, still */ });
       return loadLeads();
     }).catch(function (e) { if (!e.auth) toast(e.message); });
   }
@@ -202,6 +204,7 @@
     n = Number(n) || 0;
     b.textContent = n > 99 ? '99+' : String(n);
     b.classList.toggle('hidden', !n);
+    S.unread = n; renderHome();
   }
 
   // ------------------------------------------------------------------ Leads
@@ -228,7 +231,50 @@
     });
   }
 
+  // ------------------------------------------------------------------ Startbildschirm (seit 01.12.2026)
+  // Vier Kacheln (Leads, Karte, Aufgaben, Mitteilungen) mit Zahlen und Knopf „Nexi fragen“.
+  function renderHome() {
+    if (!$('homeGreet')) return;
+    var h = new Date().getHours();
+    var first = S.me && S.me.name ? String(S.me.name).split(' ')[0] : '';
+    $('homeGreet').textContent = (h < 11 ? 'Guten Morgen' : (h < 18 ? 'Guten Tag' : 'Guten Abend')) + (first ? ', ' + first : '') + '!';
+    try { $('homeDate').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { /* egal */ }
+    var leads = S.leads || [];
+    $('homeLeads').textContent = leads.length ? String(leads.length) : '–';
+    var since = Date.now() - 14 * 864e5;
+    var fresh = leads.filter(function (l) { var d = new Date(l.CreatedAt).getTime(); return !isNaN(d) && d >= since; }).length;
+    $('homeLeadsSub').textContent = leads.length ? (fresh ? fresh + ' neu in 14 Tagen' : 'gesamt') : ' ';
+    if (S.tasks) {
+      var me = S.me ? norm(S.me.name) : '';
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      var open = S.tasks.filter(function (t) { return t.Status !== 'Done' && norm(t.AssignedTo) === me; });
+      var over = open.filter(function (t) { if (!t.Deadline) return false; var d = new Date(t.Deadline); d.setHours(0, 0, 0, 0); return d < today; }).length;
+      $('homeTasks').textContent = String(open.length);
+      $('homeTasksSub').textContent = open.length ? 'offen für dich' + (over ? ' · ' + over + ' überfällig' : '') : 'nichts offen 🎉';
+      $('homeTasksSub').classList.toggle('ht-warn', !!over);
+    }
+    var n = Number(S.unread) || 0;
+    $('homeNotifs').textContent = String(n);
+    $('homeNotifsSub').textContent = n ? 'ungelesen' : 'alles gelesen';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.home-tile'), function (t) {
+    function go() { switchTab(t.getAttribute('data-go')); }
+    t.addEventListener('click', function (ev) { if (!ev.target.closest('button')) go(); });
+    t.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+  });
+  // „In meiner Nähe“: zur Karte und dort den Standort-Knopf auslösen, sobald die Kartendaten da sind.
+  $('homeNear').addEventListener('click', function () {
+    switchTab('map');
+    var tries = 0;
+    (function wait() {
+      if (S.tab !== 'map') return;
+      if (M.data) { if (!(M.origin && M.origin.me)) $('nearMeBtn').click(); return; }
+      if (++tries < 40) setTimeout(wait, 250);
+    })();
+  });
+
   function renderLeads() {
+    renderHome();
     var list = filteredLeads();
     $('leadCount').textContent = list.length === 1 ? '1 Lead' : list.length + ' Leads';
     if (!list.length) {
@@ -638,6 +684,7 @@
 
   function renderTasks() {
     if (!S.tasks) return;
+    renderHome();
     var myName = S.me ? norm(S.me.name) : '';
     var list = S.tasks.filter(function (t) { return !S.tasksMine || norm(t.AssignedTo) === myName; });
     var html = '';
@@ -1144,14 +1191,15 @@
   });
 
   // ------------------------------------------------------------------ Navigation
-  var TITLES = { leads: 'Leads', map: 'Karte', tasks: 'Aufgaben', notifs: 'Mitteilungen' };
+  var TITLES = { home: 'Start', leads: 'Leads', map: 'Karte', tasks: 'Aufgaben', notifs: 'Mitteilungen' };
   function switchTab(tab) {
     S.tab = tab;
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
-    ['leads', 'map', 'tasks', 'notifs'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
+    ['home', 'leads', 'map', 'tasks', 'notifs'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
     $('viewTitle').textContent = TITLES[tab];
     $('newLeadBtn').classList.toggle('hidden', tab !== 'leads');
     window.scrollTo(0, 0);
+    if (tab === 'home') renderHome();
     if (tab === 'tasks') { if (S.tasks) renderTasks(); loadTasks().catch(function (e) { if (!e.auth) toast(e.message); }); }
     if (tab === 'notifs') { if (S.notifs) renderNotifs(); loadNotifs().catch(function (e) { if (!e.auth) toast(e.message); }); }
     if (tab === 'map') {
@@ -1165,7 +1213,7 @@
 
   $('refreshBtn').addEventListener('click', function () {
     var btn = this; btn.disabled = true;
-    var p = S.tab === 'tasks' ? loadTasks() : (S.tab === 'notifs' ? loadNotifs() : (S.tab === 'map' ? loadMap() : loadLeads()));
+    var p = S.tab === 'home' ? Promise.all([loadLeads(), loadTasks(), loadNotifs()]) : S.tab === 'tasks' ? loadTasks() : (S.tab === 'notifs' ? loadNotifs() : (S.tab === 'map' ? loadMap() : loadLeads()));
     p.then(function () { toast('Aktualisiert'); }).catch(function (e) { if (!e.auth) toast(e.message); })
       .then(function () { btn.disabled = false; });
   });
