@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Nexus Ethica Leads</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="NE Leads">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ne-accent: #95cf23; --ne-accent-dark: #7ab31b; --ne-accent-soft: rgba(149,207,35,.14);
+      --ne-bg: #fafafa; --ne-surface: #fff; --ne-text: #0a0a0a; --ne-muted: #6b7094; --ne-border: #e7e8f0;
+      --ne-danger: #d62828; --ne-danger-soft: rgba(214,40,40,.1);
+      --ne-radius: 12px; --ne-radius-lg: 20px;
+      --ne-shadow: 0 1px 2px rgba(10,10,10,.04), 0 8px 24px rgba(10,10,10,.06);
+      --ne-font: 'Inter Tight', Tahoma, Arial, sans-serif;
+      --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --nav-h: 62px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; }
+    body { font-family: var(--ne-font); background: var(--ne-bg); color: var(--ne-text); font-size: 15px; line-height: 1.45;
+      -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    a { color: inherit; }
+    .hidden { display: none !important; }
+    .muted { color: var(--ne-muted); }
+    .small { font-size: 13px; }
+
+    /* Kopfzeile */
+    .topbar { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.92); backdrop-filter: saturate(180%) blur(14px);
+      -webkit-backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid var(--ne-border);
+      padding: calc(var(--safe-top) + 10px) 16px 10px; display: flex; align-items: center; gap: 10px; }
+    .topbar h1 { font-size: 20px; font-weight: 800; margin: 0; flex: 1; letter-spacing: -.01em; }
+    .logo { width: 28px; height: 28px; border-radius: 7px; background: url('icons/icon-192.png') center/contain no-repeat; flex-shrink: 0; }
+    .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--ne-accent-soft); color: var(--ne-text); border: none;
+      font-weight: 800; font-size: 13px; display: grid; place-items: center; background-size: cover; background-position: center; }
+    .iconbtn { border: none; background: transparent; padding: 8px; border-radius: 10px; font-size: 20px; line-height: 1; }
+    .iconbtn:active { background: var(--ne-border); }
+
+    main { padding: 12px 14px calc(var(--nav-h) + var(--safe-bottom) + 24px); max-width: 720px; margin: 0 auto; }
+
+    /* Untere Navigation */
+    .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: rgba(255,255,255,.96);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--ne-border);
+      display: flex; padding-bottom: var(--safe-bottom); }
+    .tab { flex: 1; border: none; background: none; height: var(--nav-h); display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--ne-muted); position: relative; }
+    .tab .ico { font-size: 21px; line-height: 1; filter: grayscale(1); opacity: .7; }
+    .tab.active { color: var(--ne-text); }
+    .tab.active .ico { filter: none; opacity: 1; }
+    .tab.active::before { content: ''; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--ne-accent); }
+    .badge-count { position: absolute; top: 7px; left: calc(50% + 6px); background: var(--ne-danger); color: #fff; font-size: 10.5px;
+      font-weight: 800; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; display: grid; place-items: center; }
+
+    /* Eingaben */
+    .search { width: 100%; border: 1px solid var(--ne-border); background: var(--ne-surface); border-radius: var(--ne-radius);
+      padding: 11px 14px 11px 38px; font-size: 16px; outline: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%236b7094' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='m13 13 4 4'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: 12px center; }
+    .search:focus, .field input:focus, .field select:focus, .field textarea:focus, textarea.note:focus { border-color: var(--ne-accent); box-shadow: 0 0 0 3px var(--ne-accent-soft); }
+    .chips { display: flex; gap: 7px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip { flex-shrink: 0; border: 1.5px solid var(--ne-border); background: var(--ne-surface); border-radius: 999px; padding: 6px 13px;
+      font-size: 13px; font-weight: 700; color: var(--ne-muted); }
+    .chip.active { background: var(--ne-text); border-color: var(--ne-text); color: #fff; }
+    .chip.hot.active { background: #d62828; border-color: #d62828; }
+    .chip.warm.active { background: #b8860b; border-color: #b8860b; }
+    .chip.cold.active { background: #2563eb; border-color: #2563eb; }
+    .count-line { font-size: 12.5px; color: var(--ne-muted); margin: 6px 2px 8px; }
+
+    /* Karten */
+    .card { background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: var(--ne-radius-lg); box-shadow: var(--ne-shadow); }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .lead-row { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--ne-surface);
+      border: 1px solid var(--ne-border); text-align: left; width: 100%; }
+    .lead-row:active { background: #f3f4f7; }
+    .initials { width: 42px; height: 42px; border-radius: 50%; background: var(--ne-accent-soft); display: grid; place-items: center;
+      font-weight: 800; font-size: 14px; flex-shrink: 0; }
+    .lead-main { flex: 1; min-width: 0; }
+    .lead-name { font-weight: 700; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lead-sub { font-size: 13px; color: var(--ne-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lead-meta { display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+    .status-badge { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .02em; padding: 1px 7px;
+      border-radius: 999px; border: 1.5px solid; line-height: 1.5; }
+    .status-badge-hot { color: #d62828; border-color: #d62828; }
+    .status-badge-warm { color: #b8860b; border-color: #b8860b; }
+    .status-badge-cold { color: #2563eb; border-color: #2563eb; }
+    .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #f0f1f5; color: #3a3f5c; }
+    .pill.won { background: var(--ne-accent-soft); color: #4a7a0c; }
+    .pill.lost { background: var(--ne-danger-soft); color: var(--ne-danger); }
+    .chev { color: #b8bbcf; font-size: 20px; }
+
+    .fab { position: fixed; right: 18px; bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px); z-index: 25; border: none;
+      background: var(--ne-accent); color: var(--ne-text); font-weight: 800; font-size: 15px; border-radius: 999px; padding: 14px 20px;
+      box-shadow: 0 6px 20px rgba(122,179,27,.45); display: flex; align-items: center; gap: 6px; }
+    .fab:active { background: var(--ne-accent-dark); }
+
+    /* Vollbild-Ansichten (Lead, Neuer Lead) */
+    .sheet { position: fixed; inset: 0; z-index: 50; background: var(--ne-bg); overflow-y: auto; -webkit-overflow-scrolling: touch;
+      transform: translateX(100%); transition: transform .25s ease; }
+    .sheet.open { transform: none; }
+    .sheet .topbar h1 { font-size: 17px; }
+    .sheet main { padding-bottom: calc(var(--safe-bottom) + 40px); }
+
+    .hero { padding: 18px 16px; text-align: center; }
+    .hero .initials { width: 64px; height: 64px; font-size: 22px; margin: 0 auto 10px; }
+    .hero h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+    .hero .lead-sub { white-space: normal; font-size: 14px; margin-top: 2px; }
+    .hero .lead-meta { justify-content: center; margin-top: 8px; }
+    .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 4px; }
+    .action { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 11px 6px; border-radius: 14px;
+      background: var(--ne-surface); border: 1px solid var(--ne-border); text-decoration: none; font-size: 12px; font-weight: 700; }
+    .action span { font-size: 20px; }
+    .action.disabled { opacity: .35; pointer-events: none; }
+
+    .section { margin-top: 14px; padding: 14px 16px; }
+    .section h3 { margin: 0 0 10px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--ne-muted); }
+    .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; font-size: 14px; }
+    .kv dt { color: var(--ne-muted); }
+    .kv dd { margin: 0; word-break: break-word; }
+
+    .hf { border-left: 4px solid var(--ne-accent); background: linear-gradient(0deg, var(--ne-accent-soft), var(--ne-accent-soft)), var(--ne-surface); }
+    .hf p { margin: 0 0 8px; }
+    .hf .opener { font-style: italic; }
+
+    select.stage { width: 100%; padding: 12px 14px; border-radius: var(--ne-radius); border: 1px solid var(--ne-border);
+      background: var(--ne-surface); font-size: 16px; font-weight: 700; appearance: none; -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%230a0a0a' stroke-width='2'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 14px center; }
+
+    textarea.note { width: 100%; min-height: 88px; border: 1px solid var(--ne-border); border-radius: var(--ne-radius); padding: 11px 13px;
+      resize: vertical; font-size: 16px; outline: none; background: var(--ne-surface); }
+    .btn { border: none; border-radius: var(--ne-radius); padding: 12px 18px; font-weight: 800; font-size: 15px; background: var(--ne-accent); color: var(--ne-text); }
+    .btn:active { background: var(--ne-accent-dark); }
+    .btn:disabled { opacity: .5; }
+    .btn.block { width: 100%; }
+    .btn.ghost { background: transparent; border: 1.5px solid var(--ne-border); }
+    .row-end { display: flex; justify-content: flex-end; margin-top: 8px; gap: 8px; }
+
+    .comment { padding: 10px 0; border-top: 1px solid var(--ne-border); }
+    .comment:first-of-type { border-top: none; }
+    .comment .who { font-size: 12.5px; color: var(--ne-muted); margin-bottom: 2px; }
+    .comment .txt { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; }
+
+    /* Formular */
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
+    .field input, .field select, .field textarea { width: 100%; border: 1px solid var(--ne-border); border-radius: var(--ne-radius);
+      padding: 11px 13px; font-size: 16px; background: var(--ne-surface); outline: none; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .warn { background: #fff7e0; border: 1px solid #f0d58a; border-radius: var(--ne-radius); padding: 10px 12px; font-size: 13.5px; margin-bottom: 12px; }
+    .err { background: var(--ne-danger-soft); color: var(--ne-danger); border-radius: var(--ne-radius); padding: 10px 12px; font-size: 13.5px; margin-bottom: 12px; }
+
+    /* Aufgaben */
+    .group-title { font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--ne-muted); margin: 18px 4px 8px; }
+    .group-title.overdue { color: var(--ne-danger); }
+    .task { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: 16px; }
+    .check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #c5c8d8; background: #fff; flex-shrink: 0; display: grid; place-items: center;
+      font-size: 14px; font-weight: 900; color: transparent; padding: 0; margin-top: 1px; }
+    .task.done .check { background: var(--ne-accent); border-color: var(--ne-accent); color: var(--ne-text); }
+    .task.done .task-text { text-decoration: line-through; color: var(--ne-muted); }
+    .task-text { font-weight: 600; word-break: break-word; }
+    .task-sub { font-size: 12.5px; color: var(--ne-muted); margin-top: 2px; }
+    .task-sub a, .notif a.leadlink { color: var(--ne-text); font-weight: 700; text-decoration: underline; text-decoration-color: var(--ne-accent); text-underline-offset: 2px; }
+    .toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+    .switch { width: 44px; height: 26px; border-radius: 13px; background: #d6d8e3; position: relative; border: none; padding: 0; transition: background .2s; }
+    .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+    .switch.on { background: var(--ne-accent); }
+    .switch.on::after { left: 21px; }
+
+    /* Benachrichtigungen */
+    .notif { padding: 12px 14px; background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: 16px; white-space: pre-line; font-size: 14px; }
+    .notif.unread { border-left: 4px solid var(--ne-accent); font-weight: 600; }
+    .notif .when { font-size: 12px; color: var(--ne-muted); font-weight: 400; margin-top: 4px; }
+
+    /* Login */
+    .login-wrap { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding: calc(var(--safe-top) + 24px) 22px calc(var(--safe-bottom) + 24px); max-width: 440px; margin: 0 auto; }
+    .login-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; margin-bottom: 26px; }
+    .login-brand .logo { width: 40px; height: 40px; border-radius: 10px; }
+    .login-wrap h2 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.02em; }
+    .login-wrap p.lead { margin: 0 0 22px; color: var(--ne-muted); }
+    .code-input { letter-spacing: .4em; font-size: 24px !important; text-align: center; font-weight: 800; }
+    .secret { font-family: ui-monospace, Menlo, monospace; font-size: 14px; background: #f0f1f5; border-radius: 10px; padding: 10px; word-break: break-all; user-select: all; }
+
+    .empty { text-align: center; color: var(--ne-muted); padding: 40px 10px; }
+    .spinner { width: 28px; height: 28px; border: 3px solid var(--ne-border); border-top-color: var(--ne-accent); border-radius: 50%; animation: spin .8s linear infinite; margin: 40px auto; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--safe-bottom) + 80px); transform: translateX(-50%) translateY(20px); opacity: 0;
+      background: var(--ne-text); color: #fff; padding: 11px 18px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 100;
+      transition: all .25s; pointer-events: none; max-width: calc(100% - 40px); text-align: center; }
+    .toast.show { opacity: 1; transform: translateX(-50%); }
+    .menu { position: fixed; top: calc(var(--safe-top) + 58px); right: 12px; z-index: 60; min-width: 220px; padding: 8px; }
+    .menu .who { padding: 8px 10px 10px; border-bottom: 1px solid var(--ne-border); margin-bottom: 6px; }
+    .menu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 10px; border-radius: 10px; font-weight: 600; }
+    .menu button:active { background: #f0f1f5; }
+    .ptr { text-align: center; font-size: 12.5px; color: var(--ne-muted); height: 0; overflow: hidden; transition: height .15s; }
+  </style>
+</head>
+<body>
+
+  <!-- Anmeldung -->
+  <div id="loginView" class="login-wrap hidden">
+    <div class="login-brand"><span class="logo"></span>Nexus Ethica</div>
+    <div id="loginStep1">
+      <h2>Lead Generator</h2>
+      <p class="lead">Melde dich mit deinen Zugangsdaten aus dem Lead Generator an.</p>
+      <div id="loginErr" class="err hidden"></div>
+      <form id="loginForm" autocomplete="on">
+        <div class="field"><label for="lgEmail">E-Mail</label>
+          <input id="lgEmail" type="email" autocomplete="username" inputmode="email" required placeholder="vorname.nachname@nexus-ethica.com"></div>
+        <div class="field"><label for="lgPw">Passwort</label>
+          <input id="lgPw" type="password" autocomplete="current-password" required></div>
+        <button class="btn block" type="submit" id="lgBtn">Weiter</button>
+      </form>
+    </div>
+    <div id="loginStep2" class="hidden">
+      <h2>Code eingeben</h2>
+      <p class="lead">Öffne deine Authenticator-App und gib den 6-stelligen Code für „Nexus Ethica“ ein.</p>
+      <div id="setupBox" class="hidden">
+        <div class="warn">Für dein Konto ist noch keine Authenticator-App eingerichtet. Tippe auf den Button, um den Schlüssel in deiner Authenticator-App zu speichern, oder gib ihn dort von Hand ein.</div>
+        <a id="setupLink" class="btn block" style="display:block;text-align:center;text-decoration:none;margin-bottom:10px;">In Authenticator-App öffnen</a>
+        <div class="secret" id="setupSecret"></div>
+        <p class="small muted">Danach den angezeigten Code hier eingeben.</p>
+      </div>
+      <div id="codeErr" class="err hidden"></div>
+      <form id="codeForm">
+        <div class="field"><input id="lgCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required></div>
+        <button class="btn block" type="submit" id="codeBtn">Anmelden</button>
+        <div class="row-end" style="justify-content:center"><button class="btn ghost" type="button" id="codeBack">Zurück</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <span class="logo"></span>
+      <h1 id="viewTitle">Leads</h1>
+      <button class="iconbtn" id="refreshBtn" aria-label="Aktualisieren">↻</button>
+      <button class="avatar" id="avatarBtn" aria-label="Konto"></button>
+    </header>
+    <div id="menu" class="card menu hidden">
+      <div class="who"><div id="menuName" style="font-weight:800"></div><div id="menuEmail" class="small muted"></div></div>
+      <button id="openDesktop">Lead Generator am Computer öffnen</button>
+      <button id="logoutBtn" style="color:var(--ne-danger)">Abmelden</button>
+    </div>
+
+    <main>
+      <section id="tab-leads">
+        <input id="leadSearch" class="search" type="search" placeholder="Name, Firma, Position …" autocomplete="off">
+        <div class="chips" id="leadChips">
+          <button class="chip active" data-f="all">Alle</button>
+          <button class="chip" data-f="mine">Meine</button>
+          <button class="chip hot" data-f="hot">Hot</button>
+          <button class="chip warm" data-f="warm">Warm</button>
+          <button class="chip cold" data-f="cold">Cold</button>
+          <button class="chip" data-f="community">Community</button>
+        </div>
+        <div class="count-line" id="leadCount"></div>
+        <div class="list" id="leadList"><div class="spinner"></div></div>
+      </section>
+
+      <section id="tab-tasks" class="hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="toggle"><button class="switch on" id="mineSwitch" aria-label="Nur meine Aufgaben"></button>Nur meine Aufgaben</div>
+        </div>
+        <div id="taskList"><div class="spinner"></div></div>
+      </section>
+
+      <section id="tab-notifs" class="hidden">
+        <div class="row-end" style="margin-top:0;margin-bottom:8px"><button class="btn ghost" id="readAllBtn" style="padding:8px 14px;font-size:13.5px">Alle als gelesen markieren</button></div>
+        <div class="list" id="notifList"><div class="spinner"></div></div>
+      </section>
+    </main>
+
+    <button class="fab" id="newLeadBtn"><span style="font-size:20px;line-height:1">＋</span> Neuer Lead</button>
+
+    <nav class="tabbar">
+      <button class="tab active" data-tab="leads"><span class="ico">👥</span>Leads</button>
+      <button class="tab" data-tab="tasks"><span class="ico">✅</span>Aufgaben</button>
+      <button class="tab" data-tab="notifs"><span class="ico">🔔</span>Mitteilungen<span class="badge-count hidden" id="notifBadge"></span></button>
+    </nav>
+  </div>
+
+  <!-- Lead-Karteikarte -->
+  <div id="leadSheet" class="sheet" aria-hidden="true">
+    <header class="topbar">
+      <button class="iconbtn" data-close="leadSheet" aria-label="Zurück">‹</button>
+      <h1>Lead</h1>
+    </header>
+    <main id="leadDetail"></main>
+  </div>
+
+  <!-- Neuer Lead -->
+  <div id="newSheet" class="sheet" aria-hidden="true">
+    <header class="topbar">
+      <button class="iconbtn" data-close="newSheet" aria-label="Abbrechen">✕</button>
+      <h1>Neuer Lead</h1>
+    </header>
+    <main>
+      <form id="newForm" autocomplete="off">
+        <div id="newErr" class="err hidden"></div>
+        <div id="dupWarn" class="warn hidden"></div>
+        <div class="grid2">
+          <div class="field"><label for="nFirst">Vorname</label><input id="nFirst" autocapitalize="words"></div>
+          <div class="field"><label for="nLast">Nachname</label><input id="nLast" autocapitalize="words"></div>
+        </div>
+        <div class="field"><label for="nCompany">Firma</label><input id="nCompany"></div>
+        <div class="field"><label for="nPosition">Position</label><input id="nPosition"></div>
+        <div class="field"><label for="nEmail">E-Mail</label><input id="nEmail" type="email" inputmode="email" autocapitalize="off"></div>
+        <div class="field"><label for="nPhone">Telefon (international, z. B. +49 170 1234567)</label><input id="nPhone" type="tel" inputmode="tel" placeholder="+49 …"></div>
+        <div class="field"><label for="nLinkedIn">LinkedIn-Profil</label><input id="nLinkedIn" type="url" inputmode="url" autocapitalize="off" placeholder="https://www.linkedin.com/in/…"></div>
+        <div class="grid2">
+          <div class="field"><label for="nStage">Pipeline-Stufe</label><select id="nStage"></select></div>
+          <div class="field"><label for="nOwner">Betreut von</label><select id="nOwner"></select></div>
+        </div>
+        <div class="field"><label for="nNote">Erste Notiz (optional)</label><textarea id="nNote" rows="4" placeholder="z. B. Kennengelernt beim …"></textarea></div>
+        <button class="btn block" type="submit" id="newSaveBtn">Lead anlegen</button>
+      </form>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
