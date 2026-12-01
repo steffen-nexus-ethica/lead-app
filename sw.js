@@ -1,6 +1,6 @@
 // Service Worker der Handy-App: hält nur die App-Dateien offline bereit, NIE Daten aus dem Lead Generator.
 // Bei einer neuen Version CACHE hochzählen, dann laden alle Handys die neuen Dateien.
-var CACHE = 'ne-leads-v7';
+var CACHE = 'ne-leads-v8';
 var SHELL = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/nexi.jpg'];
 

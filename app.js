@@ -1190,13 +1190,21 @@
   var NX_IMG = 'icons/nexi.jpg';
 
   function nexiOpen() {
+    var nxPos = openSheets.indexOf('nexiSheet');
+    if (nxPos !== -1 && nxPos < openSheets.length - 1) {
+      var above = openSheets.length - 1 - nxPos;
+      openSheets.slice(nxPos + 1).forEach(function (id) { hideSheet(id); });
+      skipPop = true; // history.go löst genau ein popstate aus, das hier nichts mehr schließen soll
+      try { history.go(-above); } catch (e) { skipPop = false; }
+      return;
+    }
     var lead = $('leadSheet').classList.contains('open') ? S.currentLead : null;
     if (!NX.hist.length) {
       NX.ctxId = lead ? lead.ID : ''; NX.ctxName = lead ? fullName(lead) : '';
       $('nexiLog').innerHTML = '';
       nexiBot('Hallo ' + ((S.me && S.me.name) ? String(S.me.name).split(' ')[0] : '') + '! ' +
         (NX.ctxName ? 'Was möchtest du zu ' + NX.ctxName + ' wissen oder festhalten?' :
-          'Frag mich etwas zu einem Lead, oder sag mir, welche Notiz oder Aufgabe ich vorbereiten soll.'));
+          'Frag mich etwas zu unseren Leads, Aufgaben, Deals oder Notizen – oder sag mir, welche Notiz oder Aufgabe ich vorbereiten soll.'));
     }
     nexiRenderCtx();
     openSheet('nexiSheet');
@@ -1213,8 +1221,9 @@
   }
   function nexiScroll() { var log = $('nexiLog'); setTimeout(function () { log.scrollTop = log.scrollHeight; }, 30); }
   function nexiAdd(html) { var d = document.createElement('div'); d.innerHTML = html; var el = d.firstChild; $('nexiLog').appendChild(el); nexiScroll(); return el; }
+  // Nexi schreibt Leads als [[lead:ID|Name]] (wie in den Mitteilungen) -> antippbarer Name, öffnet die Karteikarte.
   function nexiBot(text, cls) {
-    return nexiAdd('<div class="nx-msg bot' + (cls ? ' ' + cls : '') + '"><img src="' + NX_IMG + '" alt=""><div class="nx-bubble">' + esc(text) + '</div></div>');
+    return nexiAdd('<div class="nx-msg bot' + (cls ? ' ' + cls : '') + '"><img src="' + NX_IMG + '" alt=""><div class="nx-bubble">' + notifText(text) + '</div></div>');
   }
   function nexiMe(text) { return nexiAdd('<div class="nx-msg me"><div class="nx-bubble">' + esc(text) + '</div></div>'); }
   function nexiInputChanged() {
@@ -1364,16 +1373,21 @@
 
   // Vollbild-Ansichten mit Zurück-Taste (Android) bzw. Wischgeste
   var openSheets = [];
+  var skipPop = false;
   function openSheet(id) {
     var el = $(id);
     if (openSheets.indexOf(id) === -1) {
       openSheets.push(id);
       try { history.pushState({ sheet: id }, ''); } catch (e) { /* egal */ }
     }
+    // Aus Nexi heraus geöffnete Ansichten (z. B. Karteikarte über einen Namen im Chat) liegen über dem Chatfenster;
+    // Zurück führt wieder ins Gespräch.
+    var nxPos = openSheets.indexOf('nexiSheet');
+    el.style.zIndex = (id !== 'nexiSheet' && nxPos !== -1 && openSheets.indexOf(id) > nxPos) ? String(71 + openSheets.indexOf(id)) : '';
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false'); el.scrollTop = 0;
   }
   function hideSheet(id) {
-    var el = $(id); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true');
+    var el = $(id); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el.style.zIndex = '';
     if (id === 'nexiSheet') nexiReset();
     openSheets = openSheets.filter(function (x) { return x !== id; });
   }
@@ -1384,6 +1398,7 @@
     openSheets.slice().forEach(function (id) { hideSheet(id); });
   }
   window.addEventListener('popstate', function () {
+    if (skipPop) { skipPop = false; return; }
     var top = openSheets[openSheets.length - 1];
     if (top) hideSheet(top);
   });
