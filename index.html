@@ -267,6 +267,55 @@
     .km.zero { background: var(--ne-accent); color: var(--ne-text); }
     .lead-row.compact { padding: 9px 12px; }
     .lead-row.compact .initials { width: 34px; height: 34px; font-size: 12px; }
+
+    /* Nexi – virtueller Mitarbeiter (seit 01.12.2026) */
+    .nexi-btn { width: 36px; height: 36px; border-radius: 50%; padding: 0; border: 2px solid var(--ne-accent); background: var(--ne-surface);
+      overflow: hidden; flex-shrink: 0; box-shadow: 0 0 0 3px var(--ne-accent-soft); }
+    .nexi-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .nexi-btn:active { transform: scale(.94); }
+    #nexiSheet { z-index: 70; transform: translateY(100%); display: flex; flex-direction: column; overflow: hidden; }
+    #nexiSheet.open { transform: none; }
+    .nexi-head { display: flex; align-items: center; gap: 10px; }
+    .nexi-head img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid var(--ne-accent); }
+    .nexi-head .t { flex: 1; line-height: 1.15; }
+    .nexi-head .t b { font-size: 17px; font-weight: 800; display: block; }
+    .nexi-head .t span { font-size: 12px; color: var(--ne-muted); }
+    .nexi-ctx { display: inline-flex; align-items: center; gap: 6px; background: var(--ne-accent-soft); border-radius: 999px; padding: 5px 6px 5px 12px;
+      font-size: 13px; font-weight: 700; margin: 8px 14px 0; align-self: flex-start; }
+    .nexi-ctx button { border: none; background: rgba(10,10,10,.08); border-radius: 50%; width: 22px; height: 22px; font-size: 12px; line-height: 1; }
+    .nexi-log { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; }
+    .nx-msg { display: flex; gap: 8px; align-items: flex-end; max-width: 92%; }
+    .nx-msg img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+    .nx-bubble { padding: 10px 13px; border-radius: 18px; white-space: pre-wrap; word-break: break-word; font-size: 15px; }
+    .nx-msg.bot .nx-bubble { background: var(--ne-surface); border: 1px solid var(--ne-border); border-bottom-left-radius: 6px; }
+    .nx-msg.me { align-self: flex-end; }
+    .nx-msg.me .nx-bubble { background: var(--ne-text); color: #fff; border-bottom-right-radius: 6px; }
+    .nx-msg.err .nx-bubble { background: var(--ne-danger-soft); color: var(--ne-danger); border: none; }
+    .nx-typing span { display: inline-block; width: 7px; height: 7px; margin: 0 2px; border-radius: 50%; background: var(--ne-muted); animation: nxdot 1.2s infinite; }
+    .nx-typing span:nth-child(2) { animation-delay: .2s; } .nx-typing span:nth-child(3) { animation-delay: .4s; }
+    @keyframes nxdot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+    .nx-prop { margin-left: 36px; background: var(--ne-surface); border: 1px solid var(--ne-border); border-left: 4px solid var(--ne-accent);
+      border-radius: var(--ne-radius); padding: 11px 13px; max-width: calc(92% - 36px); }
+    .nx-prop h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ne-muted); }
+    .nx-prop textarea, .nx-prop input, .nx-prop select { width: 100%; border: 1px solid var(--ne-border); border-radius: 10px; padding: 9px 11px;
+      font-size: 16px; background: var(--ne-surface); outline: none; margin-bottom: 8px; }
+    .nx-prop textarea { min-height: 70px; resize: vertical; }
+    .nx-prop .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .nx-prop .done { font-weight: 700; color: #4a7a0c; }
+    .nx-prop.discarded { opacity: .55; }
+    .nexi-input { border-top: 1px solid var(--ne-border); background: rgba(255,255,255,.96); padding: 10px 12px calc(var(--safe-bottom) + 10px); }
+    .nexi-input .row { display: flex; gap: 8px; align-items: flex-end; }
+    .nexi-input textarea { flex: 1; min-height: 44px; max-height: 140px; border: 1px solid var(--ne-border); border-radius: 22px; padding: 11px 15px;
+      font-size: 16px; resize: none; outline: none; background: var(--ne-surface); }
+    .nexi-input textarea:focus { border-color: var(--ne-accent); box-shadow: 0 0 0 3px var(--ne-accent-soft); }
+    .nx-send { width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--ne-text); color: #fff; font-size: 18px; flex-shrink: 0; }
+    .nx-send:disabled { opacity: .35; }
+    .nx-mic { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-bottom: 10px; border: none; border-radius: 999px;
+      background: var(--ne-accent); color: var(--ne-text); font-weight: 800; font-size: 16px; padding: 13px 18px; }
+    .nx-mic .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ne-text); }
+    .nx-mic.rec { background: var(--ne-danger); color: #fff; }
+    .nx-mic.rec .dot { background: #fff; animation: nxdot 1s infinite; }
+    .nx-hint { font-size: 12.5px; color: var(--ne-muted); text-align: center; margin: -4px 0 8px; }
   </style>
 </head>
 <body>
@@ -311,6 +360,7 @@
       <h1 id="viewTitle">Leads</h1>
       <button class="iconbtn" id="refreshBtn" aria-label="Aktualisieren">↻</button>
       <button class="avatar" id="avatarBtn" aria-label="Konto"></button>
+      <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
     </header>
     <div id="menu" class="card menu hidden">
       <div class="who"><div id="menuName" style="font-weight:800"></div><div id="menuEmail" class="small muted"></div></div>
@@ -392,6 +442,7 @@
     <header class="topbar">
       <button class="iconbtn" data-close="leadSheet" aria-label="Zurück">‹</button>
       <h1>Lead</h1>
+      <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
     </header>
     <main id="leadDetail"></main>
   </div>
@@ -401,6 +452,7 @@
     <header class="topbar">
       <button class="iconbtn" data-close="newSheet" aria-label="Abbrechen">✕</button>
       <h1>Neuer Lead</h1>
+      <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
     </header>
     <main>
       <form id="newForm" autocomplete="off">
@@ -440,6 +492,7 @@
     <header class="topbar">
       <button class="iconbtn" data-close="taskSheet" aria-label="Abbrechen">✕</button>
       <h1>Neue Aufgabe</h1>
+      <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
     </header>
     <main>
       <form id="taskForm" autocomplete="off">
@@ -457,6 +510,29 @@
         <button class="btn block" type="submit" id="taskSaveBtn">Aufgabe anlegen</button>
       </form>
     </main>
+  </div>
+
+
+  <!-- Nexi – virtueller Mitarbeiter -->
+  <div id="nexiSheet" class="sheet" aria-hidden="true">
+    <header class="topbar">
+      <div class="nexi-head" style="flex:1">
+        <img src="icons/nexi.jpg" alt="">
+        <div class="t"><b>Nexi</b><span>Dein virtueller Kollege bei Nexus Ethica</span></div>
+      </div>
+      <button class="iconbtn" id="nexiNew" aria-label="Neues Gespräch" title="Neues Gespräch">⟲</button>
+      <button class="iconbtn" data-close="nexiSheet" aria-label="Schließen">✕</button>
+    </header>
+    <div id="nexiCtx" class="nexi-ctx hidden"><span id="nexiCtxName"></span><button type="button" id="nexiCtxClear" aria-label="Lead-Bezug entfernen">✕</button></div>
+    <div class="nexi-log" id="nexiLog"></div>
+    <div class="nexi-input">
+      <button class="nx-mic" id="nexiMic" type="button"><span class="dot"></span><span id="nexiMicLabel">Sprechen</span></button>
+      <div class="nx-hint hidden" id="nexiHint"></div>
+      <div class="row">
+        <textarea id="nexiText" rows="1" placeholder="Oder hier schreiben …"></textarea>
+        <button class="nx-send" id="nexiSend" type="button" aria-label="Senden" disabled>➤</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>
