@@ -1264,8 +1264,16 @@
       // Quellen-Links bleiben im Verlauf, damit Nexi sie später z. B. in eine Notiz übernehmen kann.
       NX.hist.push({ role: 'assistant', text: reply + (srcs.length ? '\n\nQuellen: ' + srcs.map(function (x) { return x.url; }).join(' ') : '') });
       nexiBot(reply, '', srcs);
+      // H12: Nach einer Websuche Aktionsleiste unter der Antwort (Notiz, E-Mail, Kopieren, Teilen).
+      var sc = res && res.searchChoice;
+      if (srcs.length || (sc && sc.webDone)) {
+        var q = (sc && sc.question) || text;
+        nexiActions({ kind: 'Websuche', question: q, leadId: (sc && sc.leadId) || NX.ctxId || '', leadName: (sc && sc.leadName) || NX.ctxName || '',
+          note: nexiPlain(reply) + (srcs.length ? '\n\nQuellen: ' + srcs.map(function (x) { return x.url; }).join(' ') : ''),
+          share: nexiShareText(q, nexiPlain(reply), [], srcs) });
+      }
       ((res && res.proposals) || []).forEach(nexiProposal);
-      if (res && res.searchChoice) nexiChoice(res.searchChoice);
+      if (sc) nexiChoice(sc);
     }).catch(function (e) {
       typing.remove();
       NX.busy = false; nexiInputChanged();
@@ -1275,6 +1283,7 @@
   }
 
   function nexiProposal(p) {
+    if (p.type === 'mail') return nexiMailTo(p.to);
     if (p.type === 'hiddenfact') return nexiHfProposal(p);
     if (p.type === 'deepsearch') return nexiDsOffer(p);
     if (p.type === 'deepsearch_start') return nexiDeepSearch(p.question, p.mode, p.leadId, p.leadName, p.costs);
@@ -1474,16 +1483,146 @@
       el.remove();
       nexiDsResult(r);
       NX.hist.push({ role: 'assistant', text: r.histText || r.summary || '' });
-      if (r.leadId && r.note) {
-        var ask = 'Soll ich das Ergebnis als Notiz bei ' + (r.leadName || 'dem Lead') + ' ablegen? Hier ist mein Vorschlag:';
+      if (r.findings && r.findings.length) {
+        var label = r.mode === 'gross' ? 'Extra Deep Search' : 'Deep Search';
+        nexiActions({ kind: label, question: r.question, leadId: r.leadId || NX.ctxId || '', leadName: r.leadName || NX.ctxName || '',
+          note: r.note || (r.summary + '\n\nQuellen: ' + (r.sources || []).map(function (x) { return x.url; }).join(' ')),
+          share: nexiShareText(r.question, r.summary, r.findings, r.sources, r) });
+        var ask = 'Du kannst das Ergebnis unten als Notiz speichern, per E-Mail senden, kopieren oder teilen.';
         nexiBot(ask); NX.hist.push({ role: 'assistant', text: ask });
-        nexiProposal({ type: 'note', leadId: r.leadId, leadName: r.leadName, company: '', text: r.note });
-      } else if (r.findings && r.findings.length) {
-        var ask2 = 'Soll ich das Ergebnis als Notiz bei einem Lead ablegen? Sag mir einfach, bei wem.';
-        nexiBot(ask2); NX.hist.push({ role: 'assistant', text: ask2 });
       }
     }
     run();
+  }
+
+  // H12: Aktionsleiste unter Suchergebnissen – Als Notiz (Lead wählbar), Per E-Mail, Kopieren (für WhatsApp), Teilen.
+  // r = { kind, question, leadId, leadName, note (Notiztext), share: { wa (mit *fett*), plain } }
+  function nexiPlain(t) { return String(t || '').replace(/\[\[lead:[^|\]]+\|([^\]]*)\]\]/g, '$1').trim(); }
+  function nexiShareText(question, summary, findings, sources, r) {
+    var rate = { gesichert: 'gesichert', hinweis: 'Hinweis', umstritten: 'umstritten' };
+    function build(b) {
+      var B = function (x) { return b ? '*' + x + '*' : x; };
+      var t = [B('Nexi-Recherche: ' + question), '', summary];
+      if ((findings || []).length) {
+        t.push('', B('Befunde'));
+        findings.forEach(function (f) { t.push('• ' + f.title + ' (' + (rate[f.rating] || f.rating) + '): ' + f.text + ((f.refs || []).length ? ' [' + f.refs.join('][') + ']' : '')); });
+      }
+      if (r && r.contradictions) t.push('', B('Widersprüche:') + ' ' + r.contradictions);
+      if (r && r.gaps) t.push('', B('Offene Punkte:') + ' ' + r.gaps);
+      var src = (sources || []).filter(function (x) { return nexiUrl(x.url); });
+      if (src.length) {
+        t.push('', B('Quellen'));
+        src.forEach(function (x, i) { t.push((x.n || (i + 1)) + '. ' + (x.title && x.title !== x.url ? x.title + ' – ' : '') + x.url); });
+      }
+      return t.join('\n');
+    }
+    return { wa: build(true), plain: build(false) };
+  }
+  function nexiCopy(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return new Promise(function (ok, no) {
+      var ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      var done = false; try { done = document.execCommand('copy'); } catch (e) { done = false; }
+      document.body.removeChild(ta); if (done) ok(); else no(new Error('Kopieren nicht möglich.'));
+    });
+  }
+  function nexiLeadEmails() {
+    var out = [];
+    (S.leads || []).forEach(function (l) { if (l.Email) out.push({ email: String(l.Email), label: fullName(l) + (l.Company ? ' · ' + l.Company : '') }); });
+    return out;
+  }
+  function nexiActions(r) {
+    var canShare = !!navigator.share;
+    var el = nexiAdd('<div class="nx-prop nx-act"><h4>Ergebnis verwenden · ' + esc(r.kind) + '</h4>' +
+      '<div class="nx-act-btns">' +
+      '<button class="nx-ab" data-a="note" type="button">📝 Als Notiz</button>' +
+      '<button class="nx-ab" data-a="mail" type="button">✉️ Per E-Mail</button>' +
+      '<button class="nx-ab" data-a="copy" type="button">📋 Kopieren</button>' +
+      (canShare ? '<button class="nx-ab" data-a="share" type="button">↗︎ Teilen</button>' : '') +
+      '</div><div class="nx-act-panel"></div></div>');
+    el._nx = r;
+    var panel = el.querySelector('.nx-act-panel');
+    function setActive(a) {
+      Array.prototype.forEach.call(el.querySelectorAll('.nx-ab'), function (b) { b.classList.toggle('on', b.getAttribute('data-a') === a); });
+    }
+    el.querySelector('[data-a=copy]').addEventListener('click', function () {
+      nexiCopy(r.share.wa).then(function () { toast('Kopiert – z. B. in WhatsApp einfügen'); }, function (e) { toast(e.message); });
+    });
+    if (canShare) el.querySelector('[data-a=share]').addEventListener('click', function () {
+      navigator.share({ title: 'Nexi-Recherche: ' + r.question, text: r.share.wa }).catch(function () { /* abgebrochen */ });
+    });
+    el.querySelector('[data-a=note]').addEventListener('click', function () { setActive('note'); notePanel(); });
+    el.querySelector('[data-a=mail]').addEventListener('click', function () { setActive('mail'); mailPanel(''); });
+    el._mail = function (to) { setActive('mail'); mailPanel(to); };
+
+    function notePanel() {
+      if (r.leadId) {
+        panel.innerHTML = '';
+        nexiProposal({ type: 'note', leadId: r.leadId, leadName: r.leadName, company: '', text: r.note });
+        panel.innerHTML = '<div class="small muted">Notizvorschlag für ' + esc(r.leadName || 'den Lead') + ' steht unten bereit. <a href="#" class="nx-other">Anderen Lead wählen</a></div>';
+        panel.querySelector('.nx-other').addEventListener('click', function (ev) { ev.preventDefault(); pick(); });
+        return;
+      }
+      pick();
+    }
+    function pick() {
+      panel.innerHTML = '<input class="nx-f-lead" type="search" placeholder="Lead suchen (Name oder Firma) …" aria-label="Lead suchen"><div class="nx-lead-hits"></div>';
+      var inp = panel.querySelector('input'), hits = panel.querySelector('.nx-lead-hits');
+      function show() {
+        var q = inp.value.trim().toLowerCase();
+        if (q.length < 2) { hits.innerHTML = '<div class="small muted">Mindestens 2 Buchstaben eingeben.</div>'; return; }
+        var list = (S.leads || []).filter(function (l) { return (fullName(l) + ' ' + (l.Company || '')).toLowerCase().indexOf(q) !== -1; }).slice(0, 6);
+        hits.innerHTML = list.length ? list.map(function (l) {
+          return '<button class="nx-hit" type="button" data-id="' + esc(l.ID) + '"><b>' + esc(fullName(l)) + '</b>' + (l.Company ? ' <span class="muted">· ' + esc(l.Company) + '</span>' : '') + '</button>';
+        }).join('') : '<div class="small muted">Kein Lead gefunden.</div>';
+        Array.prototype.forEach.call(hits.querySelectorAll('.nx-hit'), function (b) {
+          b.addEventListener('click', function () {
+            var l = S.leads.filter(function (x) { return x.ID === b.getAttribute('data-id'); })[0];
+            r.leadId = l.ID; r.leadName = fullName(l);
+            notePanel();
+          });
+        });
+      }
+      inp.addEventListener('input', show); show(); inp.focus();
+    }
+    function mailPanel(to) {
+      var me = (S.me && S.me.email) || '';
+      var opts = nexiLeadEmails();
+      var leadMail = r.leadId ? ((S.leads || []).filter(function (x) { return x.ID === r.leadId; })[0] || {}).Email : '';
+      panel.innerHTML = '<input class="nx-f-to" type="email" inputmode="email" autocomplete="email" list="nxMailList" placeholder="E-Mail-Adresse(n), mit Komma getrennt" value="' + esc(to || me) + '" aria-label="Empfänger">' +
+        '<datalist id="nxMailList">' + opts.map(function (o) { return '<option value="' + esc(o.email) + '">' + esc(o.label) + '</option>'; }).join('') + '</datalist>' +
+        '<div class="nx-chips">' + (me ? '<button class="nx-chip" type="button" data-v="' + esc(me) + '">An mich</button>' : '') +
+        (leadMail ? '<button class="nx-chip" type="button" data-v="' + esc(leadMail) + '">An ' + esc(r.leadName) + '</button>' : '') + '</div>' +
+        '<input class="nx-f-subj" type="text" value="' + esc(('Nexi-Recherche: ' + r.question).slice(0, 200)) + '" aria-label="Betreff">' +
+        '<div class="small muted">Antworten gehen an dich' + (me ? ' (' + esc(me) + ')' : '') + '.</div>' +
+        '<div class="hf-btns"><button class="btn small nx-send" type="button">Senden</button><button class="btn small ghost nx-cancel" type="button">Abbrechen</button></div>';
+      Array.prototype.forEach.call(panel.querySelectorAll('.nx-chip'), function (c) {
+        c.addEventListener('click', function () { panel.querySelector('.nx-f-to').value = c.getAttribute('data-v'); });
+      });
+      panel.querySelector('.nx-cancel').addEventListener('click', function () { panel.innerHTML = ''; setActive(''); });
+      panel.querySelector('.nx-send').addEventListener('click', function () {
+        var b = this, toV = panel.querySelector('.nx-f-to').value.trim(), subj = panel.querySelector('.nx-f-subj').value.trim();
+        if (!toV) { panel.querySelector('.nx-f-to').focus(); return; }
+        b.disabled = true;
+        call('sendResultMail', [toV, subj, r.share.plain]).then(function (res) {
+          var list = (res && res.to) || [toV];
+          panel.innerHTML = '<div class="done">✓ Gesendet an ' + esc(list.join(', ')) + '</div>';
+          setActive('');
+          NX.hist.push({ role: 'user', text: '[Hinweis der App: Ergebnis per E-Mail gesendet an ' + list.join(', ') + '.]' });
+          toast('E-Mail gesendet');
+        }).catch(function (e) { b.disabled = false; if (!e.auth) toast(e.message); });
+      });
+      if (!to) panel.querySelector('.nx-f-to').select();
+    }
+  }
+  // Von Nexi (propose_email): E-Mail-Formular der jüngsten Ergebnisleiste öffnen.
+  function nexiMailTo(to) {
+    var bars = document.querySelectorAll('#nexiLog .nx-act');
+    var last = bars[bars.length - 1];
+    if (!last || !last._mail) { nexiBot('Ich finde kein Suchergebnis zum Versenden. Frag mich zuerst etwas, dann kann ich es mailen.'); return; }
+    last._mail(String(to || ''));
+    last.scrollIntoView({ block: 'nearest' });
   }
 
   function nexiDsResult(r) {
