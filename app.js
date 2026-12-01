@@ -14,7 +14,7 @@
   var S = {
     token: '', me: null, stages: [], users: [], leads: [], tasks: null, notifs: null,
     filter: 'all', query: '', tab: 'leads', pendingEmail: '', pendingPw: '', currentLead: null,
-    tasksMine: true
+    tasksMine: true, tasksView: 'open'
   };
 
   // ------------------------------------------------------------------ Hilfen
@@ -451,25 +451,40 @@
     if (!S.tasks) return;
     var myName = S.me ? norm(S.me.name) : '';
     var list = S.tasks.filter(function (t) { return !S.tasksMine || norm(t.AssignedTo) === myName; });
+    var html = '';
+    if (S.tasksView === 'done') {
+      // Erledigt: alle, neueste zuerst (nach Fälligkeit, sonst nach Anlagedatum)
+      var done = list.filter(function (t) { return t.Status === 'Done'; });
+      var ts = function (t) { var d = new Date(t.Deadline || t.CreatedAt || 0).getTime(); return isNaN(d) ? 0 : d; };
+      done.sort(function (a, b) { return ts(b) - ts(a); });
+      if (done.length) html = '<div class="group-title">Erledigt (' + done.length + ')</div><div class="list">' + done.map(taskHtml).join('') + '</div>';
+      $('taskList').innerHTML = html || '<div class="empty">Noch keine erledigten Aufgaben.</div>';
+      return;
+    }
     var today = new Date(); today.setHours(0, 0, 0, 0);
     var in7 = new Date(today.getTime() + 7 * 864e5);
-    var groups = { overdue: [], week: [], later: [], none: [], done: [] };
+    var groups = { overdue: [], week: [], later: [], none: [] };
     list.forEach(function (t) {
-      if (t.Status === 'Done') { groups.done.push(t); return; }
+      if (t.Status === 'Done') return;
       if (!t.Deadline) { groups.none.push(t); return; }
       var d = new Date(t.Deadline); d.setHours(0, 0, 0, 0);
       if (d < today) groups.overdue.push(t); else if (d <= in7) groups.week.push(t); else groups.later.push(t);
     });
-    var titles = { overdue: 'Überfällig', week: 'Nächste 7 Tage', later: 'Später', none: 'Ohne Datum', done: 'Erledigt' };
-    var html = '';
-    ['overdue', 'week', 'later', 'none', 'done'].forEach(function (k) {
+    var titles = { overdue: 'Überfällig', week: 'Nächste 7 Tage', later: 'Später', none: 'Ohne Datum' };
+    ['overdue', 'week', 'later', 'none'].forEach(function (k) {
       var g = groups[k]; if (!g.length) return;
-      if (k === 'done') g = g.slice(0, 20);
-      html += '<div class="group-title' + (k === 'overdue' ? ' overdue' : '') + '">' + titles[k] + ' (' + groups[k].length + ')</div><div class="list">' +
+      html += '<div class="group-title' + (k === 'overdue' ? ' overdue' : '') + '">' + titles[k] + ' (' + g.length + ')</div><div class="list">' +
         g.map(taskHtml).join('') + '</div>';
     });
-    $('taskList').innerHTML = html || '<div class="empty">' + (S.tasksMine ? 'Keine Aufgaben für dich. 🎉' : 'Keine Aufgaben.') + '</div>';
+    $('taskList').innerHTML = html || '<div class="empty">' + (S.tasksMine ? 'Keine offenen Aufgaben für dich. 🎉' : 'Keine offenen Aufgaben.') + '</div>';
   }
+
+  $('taskSeg').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.seg-btn'); if (!b) return;
+    S.tasksView = b.getAttribute('data-view');
+    Array.prototype.forEach.call(this.querySelectorAll('.seg-btn'), function (x) { x.classList.toggle('active', x === b); });
+    renderTasks();
+  });
 
   function taskHtml(t) {
     var sub = [];
@@ -486,6 +501,7 @@
     var t = S.tasks.filter(function (x) { return x.ID === id; })[0]; if (!t) return;
     var prev = t.Status;
     t.Status = prev === 'Done' ? 'Open' : 'Done'; renderTasks();
+    toast(t.Status === 'Done' ? 'Erledigt – unter „Erledigt“ zu finden' : 'Wieder offen');
     call('toggleTask', [id]).then(function (r) { t.Status = r.Status; renderTasks(); })
       .catch(function (e) { t.Status = prev; renderTasks(); if (!e.auth) toast(e.message); });
   });
@@ -866,10 +882,10 @@
     Array.prototype.forEach.call(this.querySelectorAll('.chip'), function (c) { c.classList.toggle('active', c === b); });
     renderMap();
   });
-  Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (b) {
+  Array.prototype.forEach.call(document.querySelectorAll('#mapSeg .seg-btn'), function (b) {
     b.addEventListener('click', function () {
       M.mode = b.getAttribute('data-mode'); M.sel = null;
-      Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (x) { x.classList.toggle('active', x === b); });
+      Array.prototype.forEach.call(document.querySelectorAll('#mapSeg .seg-btn'), function (x) { x.classList.toggle('active', x === b); });
       fillMapCities(); renderMap();
     });
   });
@@ -894,12 +910,25 @@
     if (!S.notifs) return;
     $('notifList').innerHTML = S.notifs.length ? S.notifs.map(function (n) {
       var leadAttr = (n.Type === 'lead_won' || n.Type === 'lead_no_owner') && n.RelatedId ? ' data-open-lead="' + esc(n.RelatedId) + '"' : '';
-      return '<div class="notif' + (n.ReadAt ? '' : ' unread') + '" data-notif="' + esc(n.ID) + '"' + leadAttr + '>' + notifText(n.Message) +
-        '<div class="when">' + esc(fmtDateTime(n.CreatedAt)) + '</div></div>';
+      return '<div class="notif' + (n.ReadAt ? '' : ' unread') + '" data-notif="' + esc(n.ID) + '"' + leadAttr + '><div class="notif-body">' + notifText(n.Message) +
+        '<div class="when">' + esc(fmtDateTime(n.CreatedAt)) + '</div></div>' +
+        '<button class="del" type="button" data-del="' + esc(n.ID) + '" aria-label="Mitteilung löschen">🗑</button></div>';
     }).join('') : '<div class="empty">Keine Mitteilungen.</div>';
   }
 
+  function unreadCount() { return (S.notifs || []).filter(function (x) { return !x.ReadAt; }).length; }
+
   $('notifList').addEventListener('click', function (ev) {
+    var del = ev.target.closest('[data-del]');
+    if (del) {
+      var delId = del.getAttribute('data-del');
+      var before = S.notifs.slice();
+      S.notifs = S.notifs.filter(function (x) { return x.ID !== delId; });
+      renderNotifs(); setBadge(unreadCount());
+      call('deleteNotification', [delId]).then(function () { toast('Mitteilung gelöscht (im Papierkorb)'); })
+        .catch(function (e) { S.notifs = before; renderNotifs(); setBadge(unreadCount()); if (!e.auth) toast(e.message); });
+      return;
+    }
     var el = ev.target.closest('[data-notif]'); if (!el) return;
     var id = el.getAttribute('data-notif');
     var n = S.notifs.filter(function (x) { return x.ID === id; })[0];
@@ -915,6 +944,14 @@
     (S.notifs || []).forEach(function (n) { if (!n.ReadAt) n.ReadAt = new Date().toISOString(); });
     renderNotifs(); setBadge(0);
     call('markAllNotificationsRead').catch(function (e) { if (!e.auth) toast(e.message); });
+  });
+  $('deleteAllBtn').addEventListener('click', function () {
+    if (!S.notifs || !S.notifs.length) { toast('Keine Mitteilungen zum Löschen.'); return; }
+    if (!window.confirm('Alle ' + S.notifs.length + ' Mitteilungen löschen? Sie landen im Papierkorb und lassen sich dort wiederherstellen.')) return;
+    var before = S.notifs.slice();
+    S.notifs = []; renderNotifs(); setBadge(0);
+    call('deleteAllNotifications').then(function (r) { toast((r && r.deleted) + ' Mitteilungen gelöscht'); })
+      .catch(function (e) { S.notifs = before; renderNotifs(); setBadge(unreadCount()); if (!e.auth) toast(e.message); });
   });
 
   // ------------------------------------------------------------------ Navigation
