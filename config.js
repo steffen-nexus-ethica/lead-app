@@ -15,5 +15,5 @@ window.NE_CONFIG = {
     messagingSenderId: '1048448720094',
     appId: '1:1048448720094:web:5e42f68d187af756aa764f'
   },
-  VAPID_KEY: ''
+  VAPID_KEY: 'BPYZghn9BKegDsYr-927bT7i5_4GPJuN0-z-6xkALwcyTiL2CEnpeOzSs1fY4iha9xq468elmifbvkNEnvlRCyQ'
 };
