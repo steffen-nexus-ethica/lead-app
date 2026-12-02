@@ -387,6 +387,22 @@
     .nx-mic.rec { background: var(--ne-danger); color: #fff; }
     .nx-mic.rec .dot { background: #fff; animation: nxdot 1s infinite; }
     .nx-hint { font-size: 12.5px; color: var(--ne-muted); text-align: center; margin: -4px 0 8px; }
+    /* H13: Push-Mitteilungen von Nexi */
+    .nx-quick { margin: -2px 0 10px 36px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .nx-quick button { border: 1.5px solid var(--ne-accent); background: var(--ne-surface); color: var(--ne-text); border-radius: 999px;
+      padding: 7px 12px; font-size: 13px; font-weight: 700; text-align: left; }
+    .nx-quick button:active { background: var(--ne-accent); }
+    .nx-quick.used button { opacity: .5; }
+    .push-intro { display: flex; gap: 12px; align-items: center; padding: 14px; margin-bottom: 14px; }
+    .push-intro img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex: none; }
+    .push-group { padding: 4px 14px; margin-bottom: 14px; }
+    .push-group h3 { margin: 10px 0 4px; font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ne-muted); }
+    .push-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--ne-border); font-size: 14.5px; }
+    .push-row:first-of-type { border-top: none; }
+    .push-row.sub { padding-left: 14px; font-size: 14px; }
+    .push-row.off { opacity: .45; }
+    .push-row .switch { flex: none; }
+    #pushStatus { margin-bottom: 14px; }
   </style>
 </head>
 <body>
@@ -435,6 +451,7 @@
     </header>
     <div id="menu" class="card menu hidden">
       <div class="who"><div id="menuName" style="font-weight:800"></div><div id="menuEmail" class="small muted"></div></div>
+      <button id="openPush">Mitteilungen von Nexi</button>
       <button id="openDesktop">Lead Generator am Computer öffnen</button>
       <button id="logoutBtn" style="color:var(--ne-danger)">Abmelden</button>
     </div>
@@ -617,6 +634,21 @@
         <button class="nx-send" id="nexiSend" type="button" aria-label="Senden" disabled>➤</button>
       </div>
     </div>
+  </div>
+
+  <!-- H13: Mitteilungen von Nexi -->
+  <div id="pushSheet" class="sheet" aria-hidden="true">
+    <header class="topbar">
+      <button class="iconbtn" data-close="pushSheet" aria-label="Zurück">✕</button>
+      <h1>Mitteilungen von Nexi</h1>
+    </header>
+    <main>
+      <div class="card push-intro"><img src="icons/nexi.jpg" alt="">
+        <div class="small">Ich melde mich auf diesem Handy, wenn etwas Wichtiges passiert, und werktags gegen 7 Uhr mit meinem Morgengruß. Tipp eine Mitteilung an, dann geht es im Chat mit mir weiter.</div>
+      </div>
+      <div id="pushStatus"></div>
+      <div id="pushPrefs"></div>
+    </main>
   </div>
 
   <div id="toast" class="toast"></div>

@@ -1,7 +1,12 @@
 // Nexus Ethica Lead Generator – Handy-App: Einstellungen
 // API_URL: URL der Bereitstellung „Handy-App Schnittstelle“ aus dem Apps-Script-Projekt (endet auf /exec).
 // DESKTOP_URL: der bisherige Link zum Lead Generator am Computer (optional, für den Menüpunkt im Konto-Menü).
+// FIREBASE / VAPID_KEY: siehe unten (Push-Mitteilungen).
 window.NE_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbwhniJN9g68Qd-fO3lCDrd9hpLmYk9l8ghF94vaLAgG4E3s9pkpcB9PVYlywOIk3xHbaQ/exec',
-  DESKTOP_URL: ''
+  DESKTOP_URL: '',
+  // H13: Push-Mitteilungen von Nexi über Firebase Cloud Messaging. Diese Werte sind öffentlich (keine Geheimnisse).
+  // FIREBASE: der Block „firebaseConfig“ aus der Firebase-Konsole, VAPID_KEY: „Web-Push-Zertifikat“ (Cloud Messaging).
+  FIREBASE: null,
+  VAPID_KEY: ''
 };
