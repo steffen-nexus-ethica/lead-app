@@ -239,7 +239,9 @@
     if (!$('homeGreet')) return;
     var h = new Date().getHours();
     var first = S.me && S.me.name ? String(S.me.name).split(' ')[0] : '';
-    $('homeGreet').textContent = (h < 11 ? 'Guten Morgen' : (h < 18 ? 'Guten Tag' : 'Guten Abend')) + (first ? ', ' + first : '') + '!';
+    // Gruß nach der Uhrzeit des Handys; wird bei jedem Öffnen bzw. Zurückkehren in die App neu gesetzt.
+    var greet = h < 11 ? 'Guten Morgen' : (h < 18 ? 'Guten Tag' : 'Guten Abend');
+    $('homeGreet').innerHTML = first ? esc(greet) + ',<br>' + esc(first) : esc(greet);
     try { $('homeDate').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { /* egal */ }
     var leads = S.leads || [];
     $('homeLeads').textContent = leads.length ? String(leads.length) : '–';
@@ -1193,12 +1195,13 @@
   });
 
   // ------------------------------------------------------------------ Navigation
-  var TITLES = { home: 'Start', leads: 'Leads', map: 'Karte', tasks: 'Aufgaben', notifs: 'Mitteilungen' };
+  var TITLES = { home: 'Nexus Ethica', leads: 'Leads', map: 'Karte', tasks: 'Aufgaben', notifs: 'Mitteilungen' };
   function switchTab(tab) {
     S.tab = tab;
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
     ['home', 'leads', 'map', 'tasks', 'notifs'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
     $('viewTitle').textContent = TITLES[tab];
+    $('appView').classList.toggle('is-home', tab === 'home');
     $('newLeadBtn').classList.toggle('hidden', tab !== 'leads');
     window.scrollTo(0, 0);
     if (tab === 'home') renderHome();
@@ -1792,6 +1795,8 @@
     if (ev.key === 'Enter' && !ev.shiftKey && !('ontouchstart' in window)) { ev.preventDefault(); nexiSend(); }
   });
   $('nexiMic').addEventListener('click', nexiToggleMic);
+  // Startbildschirm: Mikrofon neben „Nexi fragen“ öffnet den Chat und startet gleich die Spracheingabe.
+  $('homeNexiMic').addEventListener('click', function () { nexiOpen(); if (!NX.recOn) nexiToggleMic(); });
   $('nexiNew').addEventListener('click', function () { nexiReset(); nexiOpen(); });
   $('nexiCtxClear').addEventListener('click', function () {
     NX.ctxId = ''; NX.ctxName = ''; nexiRenderCtx();
@@ -2003,6 +2008,7 @@
     // eine laufende Deep Search rechnet auf dem Server weiter).
     if (document.visibilityState === 'hidden') { pushAway(); return; }
     if (NX.dsResume) { var resume = NX.dsResume; NX.dsResume = null; resume(); }
+    if (document.visibilityState === 'visible') renderHome(); // Gruß und Datum an die aktuelle Uhrzeit anpassen
     if (document.visibilityState !== 'visible' || !S.token || Date.now() - lastRefresh < 120000) return;
     lastRefresh = Date.now();
     loadLeads().catch(function () { /* still */ });

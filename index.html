@@ -4,28 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Nexus Ethica Leads</title>
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#22335a">
   <meta name="robots" content="noindex, nofollow">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="NE Leads">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/favicon-32.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Bebas+Neue&display=swap" rel="stylesheet">
   <style>
     :root {
       --ne-accent: #95cf23; --ne-accent-dark: #7ab31b; --ne-accent-soft: rgba(149,207,35,.14);
-      --ne-bg: #fafafa; --ne-surface: #fff; --ne-text: #0a0a0a; --ne-muted: #6b7094; --ne-border: #e7e8f0;
+      --ne-bg: #f7f6f2; --ne-surface: #fff; --ne-text: #152238; --ne-muted: #5b6578; --ne-border: #e6e2d8;
+      --ne-navy: #152238; --ne-navy-light: #22335a; --ne-navy-deep: #0f1929; --ne-ivory: #f7f6f2; --ne-ivory-muted: #c9c4b6;
+      --ne-knot: linear-gradient(90deg, #7cc142, #e9d21f, #1e88d6);
       --ne-danger: #d62828; --ne-danger-soft: rgba(214,40,40,.1);
       --ne-radius: 12px; --ne-radius-lg: 20px;
       --ne-shadow: 0 1px 2px rgba(10,10,10,.04), 0 8px 24px rgba(10,10,10,.06);
-      --ne-font: 'Inter Tight', Tahoma, Arial, sans-serif;
+      --ne-font: 'Barlow', 'Helvetica Neue', Arial, sans-serif; --ne-display: 'Bebas Neue', 'Arial Narrow', sans-serif;
       --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
-      --nav-h: 62px;
+      --nav-h: 60px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { margin: 0; height: 100%; }
@@ -60,27 +62,6 @@
     .tab.active { color: var(--ne-text); }
     .tab.active .ico { filter: none; opacity: 1; }
     .tab.active::before { content: ''; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--ne-accent); }
-    /* Startbildschirm */
-    .home-hello { margin: 4px 2px 14px; }
-    .home-greet { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
-    .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .home-tile { background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: var(--ne-radius-lg); box-shadow: var(--ne-shadow);
-      padding: 16px 14px 14px; min-height: 150px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer;
-      -webkit-tap-highlight-color: transparent; position: relative; }
-    .home-tile:active { transform: scale(.98); background: var(--ne-accent-soft); }
-    .ht-ico { font-size: 28px; line-height: 1; margin-bottom: 8px; }
-    .ht-t { font-weight: 800; font-size: 16px; }
-    .ht-n { font-size: 26px; font-weight: 800; line-height: 1.15; margin-top: 2px; }
-    .ht-s { font-size: 12.5px; color: var(--ne-muted); line-height: 1.3; }
-    .ht-s.ht-warn { color: var(--ne-danger); font-weight: 700; }
-    .ht-near { margin-top: auto; border: none; background: var(--ne-accent); color: var(--ne-text); font: inherit; font-weight: 800; font-size: 13px;
-      border-radius: 999px; padding: 7px 11px; }
-    .home-nexi { margin-top: 14px; width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; border: 2px solid var(--ne-accent);
-      background: var(--ne-surface); border-radius: var(--ne-radius-lg); padding: 12px 14px; font: inherit; color: var(--ne-text); box-shadow: 0 0 0 4px var(--ne-accent-soft); }
-    .home-nexi img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
-    .home-nexi > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-    .home-nexi b { font-size: 16px; }
-    .home-nexi-go { font-size: 26px; color: var(--ne-muted); }
     .badge-count { position: absolute; top: 7px; left: calc(50% + 6px); background: var(--ne-danger); color: #fff; font-size: 10.5px;
       font-weight: 800; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; display: grid; place-items: center; }
 
@@ -403,6 +384,68 @@
     .push-row.off { opacity: .45; }
     .push-row .switch { flex: none; }
     #pushStatus { margin-bottom: 14px; }
+    /* Design A2 (02.12.2026): Navy-Kopfzeile, Startbildschirm mit Navy-Kopf, schwebende untere Leiste */
+    .topbar.dark { background: var(--ne-navy-light); border-bottom: none; color: var(--ne-ivory);
+      backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .topbar.dark h1 { font-weight: 700; letter-spacing: 0; }
+    .topbar.dark .iconbtn { color: var(--ne-ivory); display: flex; }
+    .topbar.dark .iconbtn:active { background: rgba(247,246,242,.12); }
+    .topbar.dark .logo { width: 34px; height: 32px; border-radius: 0; background-image: url('icons/logo-knot.png'); }
+    .topbar.dark .avatar { background-color: rgba(247,246,242,.1); border: 1px solid rgba(247,246,242,.35); color: var(--ne-ivory); font-weight: 700; }
+    .topbar.dark .nexi-btn { border-color: var(--ne-ivory); box-shadow: none; }
+    .topbar.dark .nexi-head .t span { color: var(--ne-ivory-muted); }
+    .topbar.dark .nexi-head img { border-color: var(--ne-ivory); }
+    #appView.is-home .topbar h1 { font-size: 13px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; }
+    #appView.is-home .topbar .nexi-btn { display: none; }
+    .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+    .home-hero { margin: -12px -14px 0; padding: 14px 18px 22px; color: var(--ne-ivory); border-radius: 0 0 28px 28px;
+      background: linear-gradient(180deg, var(--ne-navy-light) 0%, var(--ne-navy) 55%, var(--ne-navy-deep) 100%); }
+    .home-date { font-size: 13px; color: var(--ne-ivory-muted); letter-spacing: .08em; text-transform: uppercase; }
+    .home-greet { font-family: var(--ne-display); font-weight: 400; font-size: 46px; line-height: .95; margin-top: 6px; text-transform: uppercase; letter-spacing: .01em; }
+    .knot-line { display: block; width: 72px; height: 4px; border-radius: 4px; background: var(--ne-knot); margin-top: 14px; }
+    .home-nexi { margin-top: 20px; display: flex; align-items: center; gap: 8px; background: var(--ne-ivory); color: var(--ne-navy); border-radius: 999px; padding: 6px; }
+    .home-nexi-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: none; background: none; padding: 0; text-align: left; color: inherit; }
+    .home-nexi-main img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+    .home-nexi-main span { display: flex; flex-direction: column; min-width: 0; }
+    .home-nexi-main b { font-size: 16px; }
+    .home-nexi-main small { font-size: 12.5px; color: var(--ne-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .home-nexi-mic { width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--ne-navy); color: var(--ne-ivory); display: grid; place-items: center; flex-shrink: 0; padding: 0; }
+    .home-nexi-mic:active, .home-nexi-main:active img { transform: scale(.94); }
+    .home-label { font-size: 12px; font-weight: 600; letter-spacing: .22em; color: var(--ne-muted); margin: 18px 4px 10px; }
+    .home-list { background: var(--ne-surface); border-radius: var(--ne-radius-lg); overflow: hidden; box-shadow: 0 1px 2px rgba(21,34,56,.05), 0 8px 24px rgba(21,34,56,.06); }
+    .home-tile { display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-height: 64px; border-top: 1px solid var(--ne-border); cursor: pointer; }
+    .home-tile:first-child { border-top: none; }
+    .home-tile:active { background: #f1eee6; }
+    .ht-ico { width: 40px; height: 40px; border-radius: 12px; background: var(--ne-ivory); display: grid; place-items: center; flex-shrink: 0; }
+    .ht-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .ht-t { font-weight: 700; font-size: 16px; }
+    .ht-s { font-size: 13px; color: var(--ne-muted); line-height: 1.3; }
+    .ht-s.ht-warn { color: #b42318; font-weight: 600; }
+    .ht-n { font-family: var(--ne-display); font-size: 30px; line-height: 1; }
+    .ht-chev { color: #8a90a0; display: flex; }
+    .ht-near { border: none; background: var(--ne-navy); color: var(--ne-ivory); font-weight: 600; font-size: 13px; border-radius: 999px;
+      padding: 9px 12px; display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .ht-near .ic { width: 14px; height: 14px; stroke-width: 2; }
+
+    .tabbar { left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 10px); background: var(--ne-navy); border-top: none; border-radius: 24px;
+      padding: 6px; gap: 2px; backdrop-filter: none; -webkit-backdrop-filter: none; max-width: 560px; margin: 0 auto;
+      box-shadow: 0 12px 30px rgba(21,34,56,.32), 0 2px 6px rgba(21,34,56,.18); }
+    .tab { height: var(--nav-h); border-radius: 18px; color: var(--ne-ivory-muted); font-size: 10.5px; font-weight: 500; }
+    .tab .ico { filter: none; opacity: 1; display: flex; }
+    .tab .ic { width: 21px; height: 21px; stroke-width: 1.6; }
+    .tab.active { background: var(--ne-ivory); color: var(--ne-navy); font-weight: 700; }
+    .tab.active .ic { stroke-width: 2; }
+    .tab.active::before { display: none; }
+    .tab .badge-count { top: 4px; box-shadow: 0 0 0 2px var(--ne-navy); }
+    .tab.active .badge-count { box-shadow: 0 0 0 2px var(--ne-ivory); }
+    main { padding-bottom: calc(var(--nav-h) + var(--safe-bottom) + 40px); }
+    .sheet main { padding-bottom: calc(var(--safe-bottom) + 40px); }
+    .fab { bottom: calc(var(--nav-h) + var(--safe-bottom) + 32px); background: var(--ne-navy); color: var(--ne-ivory); font-weight: 700;
+      box-shadow: 0 8px 22px rgba(21,34,56,.35); }
+    .fab:active { background: var(--ne-navy-deep); }
+    .toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 90px); }
+    .chip.active { background: var(--ne-navy); border-color: var(--ne-navy); color: var(--ne-ivory); }
   </style>
 </head>
 <body>
@@ -442,10 +485,10 @@
 
   <!-- App -->
   <div id="appView" class="hidden">
-    <header class="topbar">
+    <header class="topbar dark">
       <span class="logo"></span>
       <h1 id="viewTitle">Start</h1>
-      <button class="iconbtn" id="refreshBtn" aria-label="Aktualisieren">↻</button>
+      <button class="iconbtn" id="refreshBtn" aria-label="Aktualisieren"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
       <button class="avatar" id="avatarBtn" aria-label="Konto"></button>
       <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
     </header>
@@ -459,14 +502,22 @@
     <main>
       <!-- Startbildschirm (seit 01.12.2026): vier Kacheln und Nexi -->
       <section id="tab-home">
-        <div class="home-hello"><div class="home-greet" id="homeGreet">Hallo!</div><div class="small muted" id="homeDate"></div></div>
-        <div class="home-grid">
-          <div class="home-tile" role="button" tabindex="0" data-go="leads"><span class="ht-ico">👥</span><span class="ht-t">Leads</span><span class="ht-n" id="homeLeads">–</span><span class="ht-s" id="homeLeadsSub">&nbsp;</span></div>
-          <div class="home-tile" role="button" tabindex="0" data-go="map"><span class="ht-ico">🗺️</span><span class="ht-t">Karte</span><span class="ht-s">Firmensitze und Wohnorte</span><button class="ht-near" type="button" id="homeNear">📍 In meiner Nähe</button></div>
-          <div class="home-tile" role="button" tabindex="0" data-go="tasks"><span class="ht-ico">✅</span><span class="ht-t">Aufgaben</span><span class="ht-n" id="homeTasks">–</span><span class="ht-s" id="homeTasksSub">&nbsp;</span></div>
-          <div class="home-tile" role="button" tabindex="0" data-go="notifs"><span class="ht-ico">🔔</span><span class="ht-t">Mitteilungen</span><span class="ht-n" id="homeNotifs">–</span><span class="ht-s" id="homeNotifsSub">&nbsp;</span></div>
+        <div class="home-hero">
+          <div class="home-date" id="homeDate"></div>
+          <div class="home-greet" id="homeGreet">Hallo!</div>
+          <span class="knot-line" aria-hidden="true"></span>
+          <div class="home-nexi">
+            <button class="home-nexi-main" type="button" data-nexi><img src="icons/nexi.jpg" alt=""><span><b>Nexi fragen</b><small>Leads, Aufgaben, Notizen, Web-Recherche</small></span></button>
+            <button class="home-nexi-mic" type="button" id="homeNexiMic" aria-label="Nexi per Sprache fragen"><svg class="ic" style="width:20px;height:20px;stroke-width:2" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+          </div>
         </div>
-        <button class="home-nexi" type="button" data-nexi><img src="icons/nexi.jpg" alt=""><span><b>Nexi fragen</b><span class="small muted">Leads, Aufgaben, Notizen oder Recherche im Web</span></span><span class="home-nexi-go">›</span></button>
+        <div class="home-label">DEIN ÜBERBLICK</div>
+        <div class="home-list">
+          <div class="home-tile" role="button" tabindex="0" data-go="tasks"><span class="ht-ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 3 3 5-6"/></svg></span><span class="ht-main"><span class="ht-t">Aufgaben</span><span class="ht-s" id="homeTasksSub">&nbsp;</span></span><span class="ht-n" id="homeTasks">–</span><span class="ht-chev"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
+          <div class="home-tile" role="button" tabindex="0" data-go="leads"><span class="ht-ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg></span><span class="ht-main"><span class="ht-t">Leads</span><span class="ht-s" id="homeLeadsSub">&nbsp;</span></span><span class="ht-n" id="homeLeads">–</span><span class="ht-chev"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
+          <div class="home-tile" role="button" tabindex="0" data-go="notifs"><span class="ht-ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span><span class="ht-main"><span class="ht-t">Mitteilungen</span><span class="ht-s" id="homeNotifsSub">&nbsp;</span></span><span class="ht-n" id="homeNotifs">–</span><span class="ht-chev"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
+          <div class="home-tile" role="button" tabindex="0" data-go="map"><span class="ht-ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16.5s-5-4.3-5-8a5 5 0 0 1 10 0c0 3.7-5 8-5 8z"/><circle cx="12" cy="8.5" r="1.8"/><path d="M7.6 15.6C4.9 16.2 3 17.2 3 18.4 3 20.4 7 22 12 22s9-1.6 9-3.6c0-1.2-1.9-2.2-4.6-2.8"/></svg></span><span class="ht-main"><span class="ht-t">Karte</span><span class="ht-s">Firmensitze und Wohnorte</span></span><button class="ht-near" type="button" id="homeNear"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>In meiner Nähe</button></div>
+        </div>
       </section>
 
       <section id="tab-leads" class="hidden">
@@ -530,17 +581,17 @@
     <button class="fab" id="newLeadBtn"><span style="font-size:20px;line-height:1">＋</span> Neuer Lead</button>
 
     <nav class="tabbar">
-      <button class="tab active" data-tab="home"><span class="ico">🏠</span>Start</button>
-      <button class="tab" data-tab="leads"><span class="ico">👥</span>Leads</button>
-      <button class="tab" data-tab="map"><span class="ico">🗺️</span>Karte</button>
-      <button class="tab" data-tab="tasks"><span class="ico">✅</span>Aufgaben</button>
-      <button class="tab" data-tab="notifs"><span class="ico">🔔</span>Mitteilungen<span class="badge-count hidden" id="notifBadge"></span></button>
+      <button class="tab active" data-tab="home"><span class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span>Start</button>
+      <button class="tab" data-tab="leads"><span class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg></span>Leads</button>
+      <button class="tab" data-tab="map"><span class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16.5s-5-4.3-5-8a5 5 0 0 1 10 0c0 3.7-5 8-5 8z"/><circle cx="12" cy="8.5" r="1.8"/><path d="M7.6 15.6C4.9 16.2 3 17.2 3 18.4 3 20.4 7 22 12 22s9-1.6 9-3.6c0-1.2-1.9-2.2-4.6-2.8"/></svg></span>Karte</button>
+      <button class="tab" data-tab="tasks"><span class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 3 3 5-6"/></svg></span>Aufgaben</button>
+      <button class="tab" data-tab="notifs"><span class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span>Mitteilungen<span class="badge-count hidden" id="notifBadge"></span></button>
     </nav>
   </div>
 
   <!-- Lead-Karteikarte -->
   <div id="leadSheet" class="sheet" aria-hidden="true">
-    <header class="topbar">
+    <header class="topbar dark">
       <button class="iconbtn" data-close="leadSheet" aria-label="Zurück">‹</button>
       <h1>Lead</h1>
       <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
@@ -550,7 +601,7 @@
 
   <!-- Neuer Lead -->
   <div id="newSheet" class="sheet" aria-hidden="true">
-    <header class="topbar">
+    <header class="topbar dark">
       <button class="iconbtn" data-close="newSheet" aria-label="Abbrechen">✕</button>
       <h1>Neuer Lead</h1>
       <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
@@ -590,7 +641,7 @@
 
   <!-- Neue Aufgabe -->
   <div id="taskSheet" class="sheet" aria-hidden="true">
-    <header class="topbar">
+    <header class="topbar dark">
       <button class="iconbtn" data-close="taskSheet" aria-label="Abbrechen">✕</button>
       <h1>Neue Aufgabe</h1>
       <button class="nexi-btn" type="button" data-nexi aria-label="Nexi fragen"><img src="icons/nexi.jpg" alt=""></button>
@@ -616,7 +667,7 @@
 
   <!-- Nexi – virtueller Mitarbeiter -->
   <div id="nexiSheet" class="sheet" aria-hidden="true">
-    <header class="topbar">
+    <header class="topbar dark">
       <div class="nexi-head" style="flex:1">
         <img src="icons/nexi.jpg" alt="">
         <div class="t"><b>Nexi</b><span>Dein virtueller Kollege bei Nexus Ethica</span></div>
@@ -638,7 +689,7 @@
 
   <!-- H13: Mitteilungen von Nexi -->
   <div id="pushSheet" class="sheet" aria-hidden="true">
-    <header class="topbar">
+    <header class="topbar dark">
       <button class="iconbtn" data-close="pushSheet" aria-label="Zurück">✕</button>
       <h1>Mitteilungen von Nexi</h1>
     </header>
