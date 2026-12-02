@@ -879,7 +879,7 @@
     return Promise.all([call('map'), libs]).then(function (res) {
       M.data = res[0] || { leads: [], total: 0 };
       if (!M.map && libsReady()) initMap();
-      if (!libsReady()) $('mapView').innerHTML = '<div class="map-note">Die Karte konnte nicht geladen werden. Bitte Internetverbindung prüfen und ↻ tippen. Die Liste unten funktioniert trotzdem.</div>';
+      if (!libsReady()) $('mapView').innerHTML = '<div class="map-note">Die Karte konnte nicht geladen werden. Bitte Internetverbindung prüfen und die Seite oben herunterziehen. Die Liste unten funktioniert trotzdem.</div>';
       fillMapCities();
       renderMap();
     });
@@ -1299,12 +1299,62 @@
     b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
   });
 
-  $('refreshBtn').addEventListener('click', function () {
-    var btn = this; btn.disabled = true;
+  // Aktualisieren per Herunterziehen (ersetzt den früheren ↻-Knopf, 02.12.2026).
+  // Greift nur auf den Hauptseiten, ganz oben, ohne offene Vollbild-Ansicht und nicht auf der Karte selbst.
+  function refreshTab() {
     var p = S.tab === 'home' ? Promise.all([loadLeads(), loadTasks(), loadNotifs()]) : S.tab === 'tasks' ? loadTasks() : (S.tab === 'notifs' ? loadNotifs() : (S.tab === 'map' ? loadMap() : loadLeads()));
-    p.then(function () { toast('Aktualisiert'); }).catch(function (e) { if (!e.auth) toast(e.message); })
-      .then(function () { btn.disabled = false; });
-  });
+    return p.then(function () { toast('Aktualisiert'); }).catch(function (e) { if (!e.auth) toast(e.message); });
+  }
+
+  var PTR = { el: $('ptr'), y0: 0, x0: 0, pull: 0, active: false, busy: false, top: 0 };
+  var PTR_MAX = 120, PTR_GO = 70;
+  function ptrSet(pull, anim) {
+    var e = PTR.el;
+    e.classList.toggle('anim', !!anim);
+    e.style.top = PTR.top + 'px';
+    e.style.transform = 'translateY(' + (pull - 48) + 'px) rotate(' + Math.round(pull * 3) + 'deg)';
+    e.style.opacity = pull > 0 ? Math.min(1, pull / PTR_GO) : 0;
+    e.classList.toggle('ready', pull >= PTR_GO);
+  }
+  function ptrAllowed(target) {
+    return !!S.token && !$('appView').classList.contains('hidden') && !openSheets.length && $('menu').classList.contains('hidden') &&
+      window.scrollY <= 0 && !(target && target.closest && target.closest('.map-wrap, input, textarea, select'));
+  }
+  document.addEventListener('touchstart', function (ev) {
+    if (PTR.busy || ev.touches.length !== 1 || !ptrAllowed(ev.target)) { PTR.active = false; return; }
+    PTR.active = true; PTR.pull = 0;
+    PTR.y0 = ev.touches[0].clientY; PTR.x0 = ev.touches[0].clientX;
+    var bar = document.querySelector('#appView .topbar');
+    PTR.top = bar ? bar.getBoundingClientRect().bottom : 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (ev) {
+    if (!PTR.active) return;
+    var dy = ev.touches[0].clientY - PTR.y0, dx = ev.touches[0].clientX - PTR.x0;
+    // Erst ab einigen Pixeln entscheiden; nach oben oder seitwärts (z. B. Filter-Chips) ist kein Aktualisieren.
+    if (PTR.pull === 0) {
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+      if (dy <= 0 || Math.abs(dx) > dy) { PTR.active = false; return; }
+    }
+    if (window.scrollY > 0) { PTR.active = false; PTR.pull = 0; ptrSet(0, true); return; }
+    PTR.pull = Math.max(0.01, Math.min(PTR_MAX, dy * 0.5));
+    if (ev.cancelable) ev.preventDefault();
+    ptrSet(PTR.pull, false);
+  }, { passive: false });
+  function ptrEnd() {
+    if (!PTR.active) return;
+    PTR.active = false;
+    if (PTR.pull < PTR_GO) { PTR.pull = 0; ptrSet(0, true); return; }
+    PTR.busy = true;
+    PTR.el.classList.add('busy');
+    ptrSet(PTR_GO - 10, true);
+    refreshTab().then(function () {
+      PTR.busy = false; PTR.pull = 0;
+      PTR.el.classList.remove('busy');
+      ptrSet(0, true);
+    });
+  }
+  document.addEventListener('touchend', ptrEnd);
+  document.addEventListener('touchcancel', ptrEnd);
 
   // Konto-Menü
   $('avatarBtn').addEventListener('click', function (ev) { ev.stopPropagation(); $('menu').classList.toggle('hidden'); });
