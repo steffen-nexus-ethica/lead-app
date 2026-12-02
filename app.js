@@ -10,6 +10,7 @@
   var TOKEN_KEY = 'ne_m_token';
   var LEADS_KEY = 'ne_m_leads';
   var MINE_KEY = 'ne_m_tasks_mine';
+  var PUSH_KEY = 'ne_m_push'; // H13: FCM-Kennung dieses Geräts (nur zum Abmelden beim Logout)
 
   var S = {
     token: '', me: null, stages: [], users: [], leads: [], tasks: null, notifs: null,
@@ -184,6 +185,7 @@
       renderMe(); setBadge(b.unread);
       fillSelects();
       loadTasks().catch(function () { /* Zahlen auf dem Startbildschirm, still */ });
+      pushOnStart(); // H13: Mitteilung von Nexi öffnen (falls angetippt) und Geräte-Kennung auffrischen
       return loadLeads();
     }).catch(function (e) { if (!e.auth) toast(e.message); });
   }
@@ -1223,6 +1225,8 @@
   document.addEventListener('click', function (ev) { if (!ev.target.closest('#menu')) $('menu').classList.add('hidden'); });
   $('openDesktop').addEventListener('click', function () { if (CFG.DESKTOP_URL) window.open(CFG.DESKTOP_URL, '_blank'); });
   $('logoutBtn').addEventListener('click', function () {
+    var pt = load(PUSH_KEY);
+    if (pt) { call('pushUnregister', [pt]).catch(function () { /* egal */ }); store(PUSH_KEY, null); } // H13: dieses Handy bekommt keine Pushes mehr
     call('logout').catch(function () { /* egal */ }); // Anfrage wird sofort mit dem aktuellen Token gebaut
     S.token = ''; store(TOKEN_KEY, null); store(LEADS_KEY, null);
     S.leads = []; S.tasks = null; S.notifs = null; S.me = null; M.data = null; M.origin = null; M.sel = null; M.fit = true;
@@ -1234,7 +1238,7 @@
   // Chat mit Nexi über die Schnittstelle („nexi“). Eingabe vorrangig per Sprache (Spracherkennung des Browsers),
   // Antwort schriftlich. Notizen und Aufgaben kommen als Vorschlag und werden erst nach „Speichern“ angelegt
   // (über addComment bzw. createTask). Das Gespräch gilt, bis Nexi geschlossen oder „Neues Gespräch“ getippt wird.
-  var NX = { hist: [], busy: false, ctxId: '', ctxName: '', rec: null, recOn: false, baseText: '', gen: 0 };
+  var NX = { hist: [], busy: false, ctxId: '', ctxName: '', rec: null, recOn: false, baseText: '', gen: 0, dsJob: '', dsResume: null };
   var NX_IMG = 'icons/nexi.jpg';
 
   function nexiOpen() {
@@ -1260,6 +1264,9 @@
   }
   function nexiReset() {
     nexiStopRec();
+    // H13: Eine laufende Deep Search rechnet auf dem Server weiter; Nexi meldet sich per Push, wenn sie fertig ist.
+    if (NX.dsJob) { call('deepSearchDetach', [NX.dsJob]).catch(function () { /* still */ }); NX.dsJob = ''; }
+    NX.dsResume = null;
     NX.hist = []; NX.ctxId = ''; NX.ctxName = ''; NX.busy = false; NX.gen++; // laufende Deep Search verwerfen
     $('nexiLog').innerHTML = ''; $('nexiText').value = ''; nexiInputChanged();
   }
@@ -1497,20 +1504,27 @@
       '<div class="nx-ds-q">' + esc(question) + '</div>' +
       '<div class="hf-wait nx-ds-wait"><div class="mini-spin"></div><div class="nx-ds-step">Plane die Recherche …</div></div>' +
       '<div class="nx-ds-plan small"></div>' +
-      '<div class="small muted">Dauer ' + esc(k.duration || 'einige Minuten') + '. Bitte den Chat geöffnet lassen; du kannst währenddessen weiter mit mir schreiben.</div></div>');
+      '<div class="small muted">Dauer ' + esc(k.duration || 'einige Minuten') + '. Du kannst währenddessen weiter mit mir schreiben oder die App schließen – dann melde ich mich, sobald ich fertig bin.</div></div>');
     function setStep(t) { var x = el.querySelector('.nx-ds-step'); if (x) x.textContent = t; }
     function fail(e) {
       if (gen !== NX.gen || e.auth) return;
       var box = el.querySelector('.nx-ds-wait');
       box.outerHTML = '<div class="nx-ds-err"><div class="small" style="color:var(--ne-danger)">' + esc(e.message) + '</div>' +
         '<div class="hf-btns"><button class="btn small nx-retry" type="button">Erneut versuchen</button></div></div>';
-      el.querySelector('.nx-retry').addEventListener('click', function () {
-        el.querySelector('.nx-ds-err').outerHTML = '<div class="hf-wait nx-ds-wait"><div class="mini-spin"></div><div class="nx-ds-step">Setze fort …</div></div>';
+      function retry() {
+        NX.dsResume = null;
+        var errBox = el.querySelector('.nx-ds-err');
+        if (!errBox) return;
+        errBox.outerHTML = '<div class="hf-wait nx-ds-wait"><div class="mini-spin"></div><div class="nx-ds-step">Setze fort …</div></div>';
         run();
-      });
+      }
+      el.querySelector('.nx-retry').addEventListener('click', retry);
+      // H13: War die App kurz im Hintergrund (Verbindung unterbrochen), beim Zurückkommen automatisch fortsetzen.
+      if (job) NX.dsResume = retry;
     }
     function show(st) {
       job = st;
+      if (st.jobId && !st.done) NX.dsJob = st.jobId;
       if (st.plan && st.plan.length && !el.querySelector('.nx-ds-plan').innerHTML) {
         el.querySelector('.nx-ds-plan').innerHTML = '<b>Teilfragen</b><ol>' + st.plan.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ol>';
       }
@@ -1520,7 +1534,12 @@
     function next() {
       if (gen !== NX.gen) return;
       if (job && job.done) { finish(job.result); return; }
-      call('deepSearchStep', [job.jobId]).then(function (st) { if (gen !== NX.gen) return; show(st); next(); }).catch(fail);
+      // H13: Rechnet der Server im Hintergrund weiter (App war geschlossen), nur alle paar Sekunden nachfragen.
+      var wait = job && job.bg ? 5000 : 0;
+      setTimeout(function () {
+        if (gen !== NX.gen) return;
+        call('deepSearchStep', [job.jobId]).then(function (st) { if (gen !== NX.gen) return; show(st); next(); }).catch(fail);
+      }, wait);
     }
     function run() {
       if (job) { next(); return; }
@@ -1529,18 +1548,23 @@
     function finish(r) {
       if (!r) { fail(new Error('Das Ergebnis ist nicht mehr verfügbar.')); return; }
       el.remove();
-      nexiDsResult(r);
-      NX.hist.push({ role: 'assistant', text: r.histText || r.summary || '' });
-      if (r.findings && r.findings.length) {
-        var label = r.mode === 'gross' ? 'Extra Deep Search' : 'Deep Search';
-        nexiActions({ kind: label, question: r.question, leadId: r.leadId || NX.ctxId || '', leadName: r.leadName || NX.ctxName || '',
-          note: r.note || (r.summary + '\n\nQuellen: ' + (r.sources || []).map(function (x) { return x.url; }).join(' ')),
-          share: nexiShareText(r.question, r.summary, r.findings, r.sources, r) });
-        var ask = 'Du kannst das Ergebnis unten als Notiz speichern, per E-Mail senden, kopieren oder teilen.';
-        nexiBot(ask); NX.hist.push({ role: 'assistant', text: ask });
-      }
+      NX.dsJob = ''; NX.dsResume = null;
+      nexiDsShow(r);
     }
     run();
+  }
+  // Ergebnis einer Deep Search im Chat zeigen (auch nach Antippen der Push-Mitteilung „fertig“, H13).
+  function nexiDsShow(r) {
+    nexiDsResult(r);
+    NX.hist.push({ role: 'assistant', text: r.histText || r.summary || '' });
+    if (r.findings && r.findings.length) {
+      var label = r.mode === 'gross' ? 'Extra Deep Search' : 'Deep Search';
+      nexiActions({ kind: label, question: r.question, leadId: r.leadId || NX.ctxId || '', leadName: r.leadName || NX.ctxName || '',
+        note: r.note || (r.summary + '\n\nQuellen: ' + (r.sources || []).map(function (x) { return x.url; }).join(' ')),
+        share: nexiShareText(r.question, r.summary, r.findings, r.sources, r) });
+      var ask = 'Du kannst das Ergebnis unten als Notiz speichern, per E-Mail senden, kopieren oder teilen.';
+      nexiBot(ask); NX.hist.push({ role: 'assistant', text: ask });
+    }
   }
 
   // H12: Aktionsleiste unter Suchergebnissen – Als Notiz (Lead wählbar), Per E-Mail, Kopieren (für WhatsApp), Teilen.
@@ -1774,6 +1798,169 @@
     NX.hist.push({ role: 'user', text: '[Hinweis der App: Kein Lead mehr vorausgewählt.]' });
   });
 
+
+  // ------------------------------------------------------------------ Mitteilungen von Nexi (H13, seit 02.12.2026)
+  // Push über Firebase Cloud Messaging. Firebase wird erst geladen, wenn Mitteilungen eingeschaltet sind oder werden.
+  // Antippen einer Mitteilung öffnet den Chat mit Nexi; seine Nachricht (Volltext vom Server) steht dort als erste Zeile.
+  var FB_VER = '10.12.2';
+  var pushOpened = {};
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function pushStandalone() { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; }
+  function pushIsIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function pushReady() { return !!(CFG.FIREBASE && CFG.FIREBASE.apiKey && CFG.VAPID_KEY); }
+  function pushLabel() {
+    var ua = navigator.userAgent;
+    return (pushIsIos() ? 'iPhone/iPad' : (/android/i.test(ua) ? 'Android' : 'Browser')) + ' · ' + new Date().toLocaleDateString('de-DE');
+  }
+  function pushToken() {
+    return navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+      return Promise.all([
+        import('https://www.gstatic.com/firebasejs/' + FB_VER + '/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/' + FB_VER + '/firebase-messaging.js')
+      ]).then(function (m) {
+        var appMod = m[0], msgMod = m[1];
+        var app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(CFG.FIREBASE);
+        return msgMod.getToken(msgMod.getMessaging(app), { vapidKey: CFG.VAPID_KEY, serviceWorkerRegistration: reg });
+      });
+    });
+  }
+  function pushEnable(btn) {
+    if (btn) btn.disabled = true;
+    return Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') throw new Error('Mitteilungen wurden nicht erlaubt. Du kannst das in den Einstellungen des Handys ändern.');
+      return pushToken();
+    }).then(function (tok) {
+      if (!tok) throw new Error('Das Handy hat keine Kennung für Mitteilungen geliefert. Bitte später noch einmal versuchen.');
+      store(PUSH_KEY, tok);
+      return call('pushRegister', [tok, pushLabel()]);
+    }).then(function (st) { toast('Mitteilungen eingeschaltet'); renderPush(st); })
+      .catch(function (e) { if (btn) btn.disabled = false; if (!e.auth) toast(e.message || 'Mitteilungen konnten nicht eingeschaltet werden.'); });
+  }
+  function pushDisable(btn) {
+    var tok = load(PUSH_KEY);
+    btn.disabled = true;
+    (tok ? call('pushUnregister', [tok]) : Promise.resolve()).then(function () {
+      store(PUSH_KEY, null); toast('Mitteilungen auf diesem Handy ausgeschaltet');
+      return call('pushSettings').then(renderPush);
+    }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+  }
+  // Bei jedem Start: angetippte Mitteilung öffnen und die Kennung still auffrischen (kann sich ändern).
+  function pushOnStart() {
+    var m = /[?&]push=([^&#]+)/.exec(location.search);
+    if (m) {
+      try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* egal */ }
+      openPush(decodeURIComponent(m[1]));
+    }
+    if (!pushReady() || !pushSupported() || Notification.permission !== 'granted' || !load(PUSH_KEY)) return;
+    pushToken().then(function (tok) {
+      if (tok && tok !== load(PUSH_KEY)) { var old = load(PUSH_KEY); store(PUSH_KEY, tok); call('pushUnregister', [old]).catch(function () {}); }
+      if (tok) call('pushRegister', [tok, pushLabel()]).catch(function () { /* still */ });
+    }).catch(function () { /* still */ });
+  }
+  function pushAway() {
+    if (!S.token || !CFG.API_URL || !navigator.sendBeacon) return;
+    try {
+      navigator.sendBeacon(CFG.API_URL, JSON.stringify({ action: 'appAway', token: S.token, args: [NX.dsJob || ''] }));
+    } catch (e) { /* egal */ }
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      if (ev.data && ev.data.type === 'nexi-push' && ev.data.id && S.token) openPush(ev.data.id);
+    });
+  }
+
+  function openPush(id) {
+    if (!id || pushOpened[id]) return;
+    pushOpened[id] = true;
+    call('pushMessage', [id]).then(function (m) {
+      // Neues Gespräch, das mit Nexis Nachricht beginnt.
+      if ($('nexiSheet').classList.contains('open')) nexiReset();
+      NX.ctxId = m.leadId || ''; NX.ctxName = m.leadName || '';
+      $('nexiLog').innerHTML = '';
+      NX.hist.push({ role: 'assistant', text: m.text });
+      nexiBot(m.text);
+      nexiQuick(m.actions || []);
+      nexiOpen();
+      if (m.extra && m.extra.dsJob) {
+        call('deepSearchStep', [m.extra.dsJob]).then(function (st) {
+          if (st && st.result) nexiDsShow(st.result); else nexiBot('Das Ergebnis ist leider nicht mehr verfügbar.', 'err');
+        }).catch(function (e) { if (!e.auth) nexiBot(e.message, 'err'); });
+      }
+    }).catch(function (e) { pushOpened[id] = false; if (!e.auth) toast(e.message); });
+  }
+  // Antwortvorschläge unter einer Nachricht von Nexi: say = als eigene Nachricht senden, lead = Karteikarte, tab = Reiter.
+  function nexiQuick(actions) {
+    actions = (actions || []).filter(function (a) { return a && a.label && (a.say || a.lead || a.tab); }).slice(0, 4);
+    if (!actions.length) return;
+    var el = nexiAdd('<div class="nx-quick">' + actions.map(function (a, i) {
+      return '<button type="button" data-i="' + i + '">' + esc(a.label) + '</button>';
+    }).join('') + '</div>');
+    el.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      var a = actions[Number(b.getAttribute('data-i'))];
+      if (a.lead) { openLead(a.lead); return; }
+      if (a.tab) { closeSheet('nexiSheet'); switchTab(a.tab); return; }
+      if (NX.busy) return;
+      el.classList.add('used');
+      $('nexiText').value = a.say; nexiInputChanged(); nexiSend();
+    });
+  }
+
+  // Einstellungsseite „Mitteilungen von Nexi“
+  $('openPush').addEventListener('click', function () {
+    $('menu').classList.add('hidden');
+    $('pushStatus').innerHTML = '<div class="small muted">Lade …</div>'; $('pushPrefs').innerHTML = '';
+    openSheet('pushSheet');
+    call('pushSettings').then(renderPush).catch(function (e) { if (!e.auth) $('pushStatus').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  });
+  function renderPush(st) {
+    var on = pushSupported() && Notification.permission === 'granted' && !!load(PUSH_KEY);
+    var html;
+    if (!pushReady()) {
+      html = '<div class="card" style="padding:14px"><b>Noch nicht ganz fertig eingerichtet.</b><div class="small muted">Die Verbindung zu Firebase fehlt noch in der App. Sobald sie eingetragen ist, kannst du Mitteilungen hier einschalten.</div></div>';
+    } else if (pushIsIos() && !pushStandalone()) {
+      html = '<div class="card" style="padding:14px"><b>Bitte zuerst die App installieren.</b><div class="small muted">Auf dem iPhone gibt es Mitteilungen nur für die installierte App: in Safari auf Teilen tippen → „Zum Home-Bildschirm“, dann die App vom Home-Bildschirm aus öffnen (iOS 16.4 oder neuer).</div></div>';
+    } else if (!pushSupported()) {
+      html = '<div class="card" style="padding:14px"><b>Dieser Browser unterstützt keine Mitteilungen.</b><div class="small muted">Bitte die installierte App bzw. Chrome (Android) oder Safari (iPhone) verwenden.</div></div>';
+    } else if (Notification.permission === 'denied') {
+      html = '<div class="card" style="padding:14px"><b>Mitteilungen sind für diese App blockiert.</b><div class="small muted">Erlaube sie in den Einstellungen des Handys (iPhone: Einstellungen → Mitteilungen → NE Leads), dann hier erneut versuchen.</div></div>';
+    } else if (on) {
+      html = '<div class="card" style="padding:14px"><b>✓ Mitteilungen auf diesem Handy sind an.</b>' +
+        (st && !st.configured ? '<div class="small muted">Hinweis: Der Server ist noch nicht ganz eingerichtet, Mitteilungen kommen erst danach an.</div>' : '') +
+        '<div class="hf-btns" style="margin-top:10px"><button class="btn small" id="pushTestBtn" type="button">Test-Mitteilung senden</button>' +
+        '<button class="btn small ghost" id="pushOffBtn" type="button">Auf diesem Handy ausschalten</button></div></div>';
+    } else {
+      html = '<button class="btn block" id="pushOnBtn" type="button">Mitteilungen auf diesem Handy erlauben</button>';
+    }
+    $('pushStatus').innerHTML = html;
+    if ($('pushOnBtn')) $('pushOnBtn').addEventListener('click', function () { pushEnable(this); });
+    if ($('pushOffBtn')) $('pushOffBtn').addEventListener('click', function () { pushDisable(this); });
+    if ($('pushTestBtn')) $('pushTestBtn').addEventListener('click', function () {
+      var b = this; b.disabled = true;
+      call('pushTest').then(function (r) { toast(r && r.sent ? 'Test-Mitteilung ist unterwegs' : 'Konnte keine Mitteilung zustellen.'); })
+        .catch(function (e) { if (!e.auth) toast(e.message); }).then(function () { b.disabled = false; });
+    });
+    if (!st || !st.labels) { $('pushPrefs').innerHTML = ''; return; }
+    var prefs = st.prefs || {};
+    function row(p) {
+      var sub = p.group === 'morning' && p.key !== 'morning';
+      return '<div class="push-row' + (sub ? ' sub' : '') + (sub && !prefs.morning ? ' off' : '') + '"><span>' + esc(p.label) + '</span>' +
+        '<button class="switch' + (prefs[p.key] ? ' on' : '') + '" type="button" data-pref="' + esc(p.key) + '" aria-label="' + esc(p.label) + '"></button></div>';
+    }
+    $('pushPrefs').innerHTML =
+      '<div class="card push-group"><h3>Sofort</h3>' + st.labels.filter(function (p) { return p.group === 'now'; }).map(row).join('') + '</div>' +
+      '<div class="card push-group"><h3>Morgengruß</h3>' + st.labels.filter(function (p) { return p.group === 'morning'; }).map(row).join('') + '</div>' +
+      '<div class="small muted" style="padding:0 4px">Die Auswahl gilt für alle deine Geräte. Was du selbst anlegst, meldet dir Nexi nicht.</div>';
+  }
+  $('pushPrefs').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-pref]'); if (!b) return;
+    var key = b.getAttribute('data-pref'), val = !b.classList.contains('on');
+    b.classList.toggle('on', val);
+    if (key === 'morning') Array.prototype.forEach.call(document.querySelectorAll('#pushPrefs .push-row.sub'), function (r) { r.classList.toggle('off', !val); });
+    var change = {}; change[key] = val;
+    call('pushSaveSettings', [change]).catch(function (e) { b.classList.toggle('on', !val); if (!e.auth) toast(e.message); });
+  });
+
   // Vollbild-Ansichten mit Zurück-Taste (Android) bzw. Wischgeste
   var openSheets = [];
   var skipPop = false;
@@ -1812,6 +1999,10 @@
   // Beim Zurückkehren in die App Daten auffrischen (höchstens alle 2 Minuten)
   var lastRefresh = Date.now();
   document.addEventListener('visibilitychange', function () {
+    // H13: Beim Wechsel in den Hintergrund dem Server Bescheid geben (fertige Recherchen kommen dann als Push,
+    // eine laufende Deep Search rechnet auf dem Server weiter).
+    if (document.visibilityState === 'hidden') { pushAway(); return; }
+    if (NX.dsResume) { var resume = NX.dsResume; NX.dsResume = null; resume(); }
     if (document.visibilityState !== 'visible' || !S.token || Date.now() - lastRefresh < 120000) return;
     lastRefresh = Date.now();
     loadLeads().catch(function () { /* still */ });
