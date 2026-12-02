@@ -446,6 +446,16 @@
     .fab:active { background: var(--ne-navy-deep); }
     .toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 90px); }
     .chip.active { background: var(--ne-navy); border-color: var(--ne-navy); color: var(--ne-ivory); }
+    /* Eigener Standort auf der Karte (02.12.2026) */
+    .map-locate { position: absolute; right: 12px; bottom: 30px; z-index: 1000; width: 48px; height: 48px; border-radius: 50%; border: none;
+      background: var(--ne-surface); color: var(--ne-navy); display: grid; place-items: center; padding: 0;
+      box-shadow: 0 2px 6px rgba(21,34,56,.25), 0 6px 16px rgba(21,34,56,.12); }
+    .map-locate .ic { width: 24px; height: 24px; }
+    .map-locate .dot { fill: none; }
+    .map-locate.on { color: #2563eb; }
+    .map-locate.on .dot { fill: currentColor; }
+    .map-locate.wait .ic { animation: spin 1.2s linear infinite; color: #2563eb; }
+    .map-locate:active { transform: scale(.94); }
   </style>
 </head>
 <body>
@@ -568,7 +578,7 @@
           <datalist id="mapCities"></datalist>
         </div>
         <div id="mapMsg" class="small muted map-msg"></div>
-        <div class="map-wrap card"><div id="mapView" class="map-view"></div></div>
+        <div class="map-wrap card"><div id="mapView" class="map-view"></div><button class="map-locate" id="locateBtn" type="button" aria-label="Meinen Standort anzeigen" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle class="dot" cx="12" cy="12" r="2.6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
         <div id="mapPanel"></div>
       </section>
 

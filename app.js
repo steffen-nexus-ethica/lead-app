@@ -194,8 +194,9 @@
     var me = S.me || {};
     var parts = String(me.name || '').split(' ');
     var av = $('avatarBtn');
-    av.textContent = me.photoUrl ? '' : initials(parts[0], parts[parts.length - 1]);
-    av.style.backgroundImage = me.photoUrl ? 'url("' + me.photoUrl.replace(/"/g, '') + '")' : '';
+    // Immer Initialen (Vor- und Nachname), kein Profilfoto – z. B. „SB“ (02.12.2026)
+    av.textContent = initials(parts[0], parts.length > 1 ? parts[parts.length - 1] : '');
+    av.style.backgroundImage = '';
     $('menuName').textContent = me.name || '';
     $('menuEmail').textContent = me.email || '';
     $('openDesktop').classList.toggle('hidden', !CFG.DESKTOP_URL);
@@ -902,6 +903,7 @@
         return pinIcon(n, best, true);
       }
     });
+    setTimeout(locInit, 0);
     M.cluster.on('clusterclick', function (e) {
       var keys = e.layer.getAllChildMarkers().map(function (m) { return m.options.neKey; });
       selectPlaces(keys);
@@ -976,7 +978,7 @@
     if (!M.origin) return;
     var c = L.latLng(M.origin.lat, M.origin.lon), g = L.layerGroup();
     if (M.radius) L.circle(c, { radius: M.radius * 1000, color: '#0056A7', weight: 2, dashArray: '6 6', fillColor: '#0056A7', fillOpacity: 0.06, interactive: false }).addTo(g);
-    if (M.origin.me) L.marker(c, { icon: L.divIcon({ html: '<div class="m-me"></div>', className: 'm-icon', iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false }).addTo(g);
+    if (M.origin.me) { /* eigener Standort: blauer Punkt kommt von locDraw() */ }
     else L.circleMarker(c, { radius: 5, color: '#0A0A0A', weight: 2, fillColor: '#95CF23', fillOpacity: 1, interactive: false }).addTo(g);
     g.addTo(M.map); M.originLayer = g;
   }
@@ -1095,6 +1097,85 @@
   $('mapCity').addEventListener('change', function () { resolveCity(this.value); });
   $('mapCity').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); resolveCity(this.value); } });
 
+  // ------------------------------------------------------------------ Eigener Standort auf der Karte (02.12.2026)
+  // Runder Knopf unten rechts auf der Karte (wie bei Google Maps): zeigt den eigenen Standort als blauen Punkt mit
+  // Genauigkeitskreis, filtert aber nichts. Zweiter Tipp blendet ihn aus. Die Wahl wird gemerkt: Ist die Standort-
+  // Erlaubnis schon erteilt, erscheint der Punkt beim nächsten Öffnen der Karte von selbst. Ortung läuft nur, solange
+  // der Kartenreiter offen ist. Der Standort bleibt auf dem Handy und wird nicht an den Lead Generator geschickt.
+  var LOC_KEY = 'ne_m_locate';
+  var LOC = { on: false, watch: null, pos: null, layer: null, center: false };
+  function locBtnUi(state) {
+    var b = $('locateBtn'); if (!b) return;
+    b.classList.toggle('on', LOC.on && state !== 'wait');
+    b.classList.toggle('wait', state === 'wait');
+    b.setAttribute('aria-pressed', LOC.on ? 'true' : 'false');
+  }
+  function locDraw() {
+    if (!M.map) return;
+    if (LOC.layer) { M.map.removeLayer(LOC.layer); LOC.layer = null; }
+    if (!LOC.on || !LOC.pos) return;
+    var c = L.latLng(LOC.pos.lat, LOC.pos.lon), g = L.layerGroup();
+    if (LOC.pos.acc) L.circle(c, { radius: Math.min(LOC.pos.acc, 5000), stroke: false, fillColor: '#2563eb', fillOpacity: 0.12, interactive: false }).addTo(g);
+    L.marker(c, { icon: L.divIcon({ html: '<div class="m-me"></div>', className: 'm-icon', iconSize: [16, 16], iconAnchor: [8, 8] }),
+      interactive: false, zIndexOffset: 1000 }).addTo(g);
+    g.addTo(M.map); LOC.layer = g;
+  }
+  function locSet(coords) {
+    LOC.pos = { lat: coords.latitude, lon: coords.longitude, acc: coords.accuracy };
+    locBtnUi(); locDraw();
+    if (LOC.center && M.map) {
+      LOC.center = false;
+      M.map.setView([LOC.pos.lat, LOC.pos.lon], Math.max(M.map.getZoom(), 11));
+    }
+  }
+  function locWatch() {
+    if (LOC.watch != null || !navigator.geolocation) return;
+    LOC.watch = navigator.geolocation.watchPosition(function (pos) { locSet(pos.coords); }, function (err) {
+      if (err && err.code === 1) {
+        locOff();
+        mapMsg('Standortzugriff nicht erlaubt. Bitte in den Einstellungen des Handys für den Browser bzw. die App erlauben.', true);
+      } else if (!LOC.pos) {
+        locBtnUi();
+        mapMsg('Standort konnte nicht ermittelt werden. Bitte erneut versuchen.', true);
+      }
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+  }
+  function locPause() {
+    if (LOC.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(LOC.watch);
+    LOC.watch = null;
+  }
+  function locOn(center) {
+    if (!navigator.geolocation) { mapMsg('Dein Gerät stellt keinen Standort bereit.', true); return; }
+    LOC.on = true; LOC.center = !!center; store(LOC_KEY, '1');
+    if (LOC.pos) { locBtnUi(); locDraw(); if (center && M.map) { LOC.center = false; M.map.setView([LOC.pos.lat, LOC.pos.lon], Math.max(M.map.getZoom(), 11)); } }
+    else locBtnUi('wait');
+    locWatch();
+  }
+  function locOff() {
+    LOC.on = false; LOC.center = false; store(LOC_KEY, '0');
+    locPause(); locBtnUi(); locDraw();
+  }
+  // Beim ersten Aufbau der Karte: Punkt wieder einschalten, wenn er zuletzt an war und die Erlaubnis schon besteht
+  // (so fragt das Handy beim Öffnen der Karte nie ungefragt nach dem Standort).
+  function locInit() {
+    if (LOC.on) { locDraw(); return; }
+    if (load(LOC_KEY) !== '1' || !navigator.permissions || !navigator.permissions.query) return;
+    navigator.permissions.query({ name: 'geolocation' }).then(function (r) {
+      if (r.state === 'granted' && S.tab === 'map' && !LOC.on) locOn(false);
+    }).catch(function () { /* still */ });
+  }
+  $('locateBtn').addEventListener('click', function () {
+    if (LOC.on && LOC.pos && M.map) {
+      // Punkt sichtbar, aber Karte woanders: erst hinschieben; liegt er schon in der Mitte, ausschalten.
+      var c = M.map.latLngToContainerPoint([LOC.pos.lat, LOC.pos.lon]), size = M.map.getSize();
+      if (Math.abs(c.x - size.x / 2) > 30 || Math.abs(c.y - size.y / 2) > 30) { M.map.setView([LOC.pos.lat, LOC.pos.lon], Math.max(M.map.getZoom(), 11)); return; }
+      locOff(); return;
+    }
+    if (LOC.on) { locOff(); return; }
+    mapMsg('');
+    locOn(true);
+  });
+
   $('nearMeBtn').addEventListener('click', function () {
     if (M.origin && M.origin.me) { clearOrigin(); return; }
     if (!navigator.geolocation) { mapMsg('Dein Gerät stellt keinen Standort bereit.', true); return; }
@@ -1104,6 +1185,7 @@
       if (!M.radius) { M.radius = 50; $('mapRadius').value = '50'; }
       $('mapCity').value = '';
       setOrigin({ me: true, lat: pos.coords.latitude, lon: pos.coords.longitude });
+      locSet(pos.coords); if (!LOC.on) locOn(false); // gleicher blauer Punkt wie beim Standort-Knopf
     }, function (err) {
       btn.disabled = false;
       mapMsg(err && err.code === 1 ? 'Standortzugriff nicht erlaubt. Bitte in den Einstellungen des Handys für den Browser bzw. die App erlauben.'
@@ -1207,6 +1289,7 @@
     if (tab === 'home') renderHome();
     if (tab === 'tasks') { if (S.tasks) renderTasks(); loadTasks().catch(function (e) { if (!e.auth) toast(e.message); }); }
     if (tab === 'notifs') { if (S.notifs) renderNotifs(); loadNotifs().catch(function (e) { if (!e.auth) toast(e.message); }); }
+    if (tab !== 'map') locPause(); else if (LOC.on) locWatch();
     if (tab === 'map') {
       if (M.map) setTimeout(function () { M.map.invalidateSize(); }, 0);
       if (!M.data) loadMap().catch(function (e) { if (!e.auth) { $('mapPanel').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; } });
@@ -1233,6 +1316,7 @@
     call('logout').catch(function () { /* egal */ }); // Anfrage wird sofort mit dem aktuellen Token gebaut
     S.token = ''; store(TOKEN_KEY, null); store(LEADS_KEY, null);
     S.leads = []; S.tasks = null; S.notifs = null; S.me = null; M.data = null; M.origin = null; M.sel = null; M.fit = true;
+    locPause(); LOC.on = false; LOC.pos = null; store(LOC_KEY, null);
     $('menu').classList.add('hidden');
     showLogin();
   });
