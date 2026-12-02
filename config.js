@@ -7,6 +7,13 @@ window.NE_CONFIG = {
   DESKTOP_URL: '',
   // H13: Push-Mitteilungen von Nexi über Firebase Cloud Messaging. Diese Werte sind öffentlich (keine Geheimnisse).
   // FIREBASE: der Block „firebaseConfig“ aus der Firebase-Konsole, VAPID_KEY: „Web-Push-Zertifikat“ (Cloud Messaging).
-  FIREBASE: null,
+  FIREBASE: {
+    apiKey: 'AIzaSyAeuw7xoH7OEZdQJ90gLpXFioA1aRB_C9Q',
+    authDomain: 'ne-leads.firebaseapp.com',
+    projectId: 'ne-leads',
+    storageBucket: 'ne-leads.firebasestorage.app',
+    messagingSenderId: '1048448720094',
+    appId: '1:1048448720094:web:5e42f68d187af756aa764f'
+  },
   VAPID_KEY: ''
 };
