@@ -10,6 +10,7 @@
   var TOKEN_KEY = 'ne_m_token';
   var LEADS_KEY = 'ne_m_leads';
   var MINE_KEY = 'ne_m_tasks_mine';
+  var VIEW_KEY = 'ne_m_leads_view';
   var PUSH_KEY = 'ne_m_push'; // H13: FCM-Kennung dieses Geräts (nur zum Abmelden beim Logout)
 
   var S = {
@@ -278,27 +279,114 @@
     })();
   });
 
+  function leadRowHtml2(l, withStage) {
+    var sub = [l.Position, l.Company].filter(Boolean).join(' · ');
+    return '<button class="lead-row" data-lead="' + esc(l.ID) + '">' +
+      '<div class="initials">' + esc(initials(l.FirstName, l.LastName)) + '</div>' +
+      '<div class="lead-main"><div class="lead-name">' + esc(fullName(l)) + (l.IsVermittler ? ' 🤝' : '') + (l.HasHiddenFact ? ' 💡' : '') + '</div>' +
+      (sub ? '<div class="lead-sub">' + esc(sub) + '</div>' : '') +
+      '<div class="lead-meta">' + statusBadge(l.InteractionStatus) + (withStage ? stagePill(l.Stage) : '') +
+      (l.Owner ? '<span class="small muted">' + esc(l.Owner) + '</span>' : '') + '</div></div>' +
+      '<span class="chev">›</span></button>';
+  }
+
   function renderLeads() {
     renderHome();
     var list = filteredLeads();
+    var stagesMode = S.leadsView === 'stages';
+    $('leadList').classList.toggle('hidden', stagesMode);
+    $('stageView').classList.toggle('hidden', !stagesMode);
     $('leadCount').textContent = list.length === 1 ? '1 Lead' : list.length + ' Leads';
+    if (stagesMode) { renderStages(list); return; }
     if (!list.length) {
       $('leadList').innerHTML = '<div class="empty">' + (S.leads.length ? 'Keine Leads gefunden.' : 'Noch keine Leads.') + '</div>';
       return;
     }
-    var html = list.slice(0, 300).map(function (l) {
-      var sub = [l.Position, l.Company].filter(Boolean).join(' · ');
-      return '<button class="lead-row" data-lead="' + esc(l.ID) + '">' +
-        '<div class="initials">' + esc(initials(l.FirstName, l.LastName)) + '</div>' +
-        '<div class="lead-main"><div class="lead-name">' + esc(fullName(l)) + (l.IsVermittler ? ' 🤝' : '') + (l.HasHiddenFact ? ' 💡' : '') + '</div>' +
-        (sub ? '<div class="lead-sub">' + esc(sub) + '</div>' : '') +
-        '<div class="lead-meta">' + statusBadge(l.InteractionStatus) + stagePill(l.Stage) +
-        (l.Owner ? '<span class="small muted">' + esc(l.Owner) + '</span>' : '') + '</div></div>' +
-        '<span class="chev">›</span></button>';
-    }).join('');
+    var html = list.slice(0, 300).map(function (l) { return leadRowHtml2(l, true); }).join('');
     if (list.length > 300) html += '<div class="empty small">Die ersten 300 Treffer. Bitte Suche verfeinern.</div>';
     $('leadList').innerHTML = html;
   }
+
+  // ------------------------------------------------------------------ Leads nach Stages (02.12.2026)
+  // Eine Stufe pro Seite; seitlich wischen (Scroll-Snap) oder oben auf eine Stufe tippen. Nur Ansicht,
+  // die Stufe eines Leads wird weiterhin in der Karteikarte geändert. Suche und Filter gelten auch hier.
+  var STG = { idx: 0, keys: [], timer: null };
+  function stageList() {
+    if (S.stages && S.stages.length) return S.stages.slice();
+    return [{ key: 'lead_identified', label: 'Lead identifiziert' }, { key: 'contacted', label: 'Kontaktiert' }, { key: 'qualified', label: 'Qualifiziert' },
+      { key: 'proposal_negotiation', label: 'Angebot/Verhandlung' }, { key: 'closed_won', label: 'Gewonnen' }, { key: 'closed_lost', label: 'Verloren' }];
+  }
+  function renderStages(list) {
+    var stages = stageList();
+    // „Verloren“ immer ans Ende
+    stages.sort(function (a, b) { return (a.key === 'closed_lost' ? 1 : 0) - (b.key === 'closed_lost' ? 1 : 0); });
+    var byKey = {};
+    stages.forEach(function (st) { byKey[st.key] = []; });
+    list.forEach(function (l) {
+      var k = byKey[l.Stage] ? l.Stage : stages[0].key; // unbekannte oder leere Stufe -> erste Stufe
+      byKey[k].push(l);
+    });
+    STG.keys = stages.map(function (st) { return st.key; });
+    STG.groups = stages.map(function (st) { return { key: st.key, label: st.label, leads: byKey[st.key] }; });
+    if (STG.idx >= stages.length) STG.idx = 0;
+    $('stageTabs').innerHTML = STG.groups.map(function (g, i) {
+      return '<button type="button" role="tab" class="stage-tab" data-stage-i="' + i + '">' + esc(g.label) + '<span class="n">' + g.leads.length + '</span></button>';
+    }).join('');
+    $('stageDots').innerHTML = STG.groups.map(function () { return '<span></span>'; }).join('');
+    $('stagePager').innerHTML = STG.groups.map(function (g) {
+      var rows = g.leads.slice(0, 200).map(function (l) { return leadRowHtml2(l, false); }).join('');
+      if (g.leads.length > 200) rows += '<div class="empty small">Die ersten 200 Leads dieser Stufe. Bitte Suche verfeinern.</div>';
+      return '<div class="stage-page"><div class="list">' + (rows || '<div class="empty">Keine Leads in dieser Stufe.</div>') + '</div></div>';
+    }).join('');
+    var pager = $('stagePager');
+    pager.scrollLeft = STG.idx * pager.clientWidth;
+    stageMark(STG.idx, false);
+  }
+  function stageMark(i, scrollTab) {
+    STG.idx = i;
+    var g = STG.groups && STG.groups[i]; if (!g) return;
+    $('stageTitle').innerHTML = esc(g.label) + '<small>' + (g.leads.length === 1 ? '1 Lead' : g.leads.length + ' Leads') + '</small>';
+    Array.prototype.forEach.call($('stageTabs').children, function (t, j) { t.classList.toggle('active', j === i); t.setAttribute('aria-selected', j === i ? 'true' : 'false'); });
+    Array.prototype.forEach.call($('stageDots').children, function (d, j) { d.classList.toggle('on', j === i); });
+    var tab = $('stageTabs').children[i];
+    if (tab && scrollTab !== false) {
+      var bar = $('stageTabs');
+      bar.scrollTo({ left: tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
+    }
+    // Seitenhöhe an die aktuelle Stufe anpassen, damit kurze Stufen keine leere Fläche haben
+    var page = $('stagePager').children[i];
+    if (page) $('stagePager').style.height = page.offsetHeight ? page.offsetHeight + 'px' : '';
+  }
+  $('stagePager').addEventListener('scroll', function () {
+    var pager = this;
+    clearTimeout(STG.timer);
+    STG.timer = setTimeout(function () {
+      var w = pager.clientWidth || 1;
+      var i = Math.max(0, Math.min(STG.keys.length - 1, Math.round(pager.scrollLeft / w)));
+      if (i !== STG.idx) { stageMark(i, true); if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    }, 80);
+  }, { passive: true });
+  $('stageTabs').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-stage-i]'); if (!b) return;
+    var i = Number(b.getAttribute('data-stage-i'));
+    stageMark(i, true);
+    var pager = $('stagePager');
+    pager.scrollTo({ left: i * pager.clientWidth, behavior: 'smooth' });
+  });
+  window.addEventListener('resize', function () {
+    if (S.leadsView !== 'stages' || !STG.groups) return;
+    var pager = $('stagePager'); pager.scrollLeft = STG.idx * pager.clientWidth; stageMark(STG.idx, false);
+  });
+  function setLeadsView(v) {
+    S.leadsView = v === 'stages' ? 'stages' : 'list';
+    store(VIEW_KEY, S.leadsView);
+    Array.prototype.forEach.call($('leadViewSeg').querySelectorAll('.seg-btn'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === S.leadsView); });
+    renderLeads();
+  }
+  $('leadViewSeg').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.seg-btn'); if (!b) return;
+    setLeadsView(b.getAttribute('data-view'));
+  });
 
   $('leadSearch').addEventListener('input', function () { S.query = this.value; renderLeads(); });
   $('leadChips').addEventListener('click', function (ev) {
@@ -1287,6 +1375,7 @@
     $('newLeadBtn').classList.toggle('hidden', tab !== 'leads');
     window.scrollTo(0, 0);
     if (tab === 'home') renderHome();
+    if (tab === 'leads' && S.leadsView === 'stages') renderLeads(); // Breite/Höhe der Stufen-Seiten erst jetzt messbar
     if (tab === 'tasks') { if (S.tasks) renderTasks(); loadTasks().catch(function (e) { if (!e.auth) toast(e.message); }); }
     if (tab === 'notifs') { if (S.notifs) renderNotifs(); loadNotifs().catch(function (e) { if (!e.auth) toast(e.message); }); }
     if (tab !== 'map') locPause(); else if (LOC.on) locWatch();
@@ -2155,6 +2244,8 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* egal */ }); });
   }
   S.tasksMine = load(MINE_KEY) !== '0';
+  S.leadsView = load(VIEW_KEY) === 'stages' ? 'stages' : 'list';
+  Array.prototype.forEach.call($('leadViewSeg').querySelectorAll('.seg-btn'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === S.leadsView); });
   $('mineSwitch').classList.toggle('on', S.tasksMine);
   S.token = load(TOKEN_KEY) || '';
   if (S.token) startApp(); else showLogin();
