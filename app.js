@@ -1566,6 +1566,7 @@
   function nexiProposal(p) {
     if (p.type === 'nexmail') return nexiMailDraft(p);
     if (p.type === 'meeting') return nexiMeetingDraft(p);
+    if (p.type === 'meetchange') return nexiMeetingChange(p);
     if (p.type === 'mail') return nexiMailTo(p.to);
     if (p.type === 'hiddenfact') return nexiHfProposal(p);
     if (p.type === 'deepsearch') return nexiDsOffer(p);
@@ -1718,6 +1719,70 @@
         toast('Termin angelegt');
         nexiAfterOut(r.noteSaved ? r.leadId : '');
       }).catch(function (e) { btn.disabled = false; btn.textContent = 'Termin anlegen und einladen'; if (!e.auth) toast(e.message); });
+    });
+  }
+
+  // H20b: von Nexi angelegten Termin ändern oder absagen (Karte „alt → neu“, erst nach Tippen)
+  function nexiMeetingChange(p) {
+    var head = (p.leadName ? ' · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') : '');
+    var old = '<div class="nx-old"><div class="nx-l">Bisher</div><div><b>' + esc(p.oldTitle || '') + '</b></div><div>' + esc(p.oldLabel || '') + '</div>' +
+      '<div class="small muted">' + esc((p.oldAttendees || []).join(', ')) + (p.requestedByName ? ' · beauftragt von ' + esc(p.requestedByName) : '') + '</div></div>';
+    var chg = (p.changes || []).length ? '<div class="nx-chglist">' + p.changes.map(function (c) {
+      return '<div><span class="nx-l">' + esc(c.field) + '</span> ' + (c.old ? '<s>' + esc(c.old) + '</s> ' : '') + (c.new ? '<b>' + esc(c.new) + '</b>' : '') + '</div>';
+    }).join('') + '</div>' : '';
+    var notes = [];
+    if (p.warning) notes.push('⚠️ ' + esc(p.warning));
+    if ((p.conflicts || []).length) notes.push('⚠️ Laut Kalender belegt: ' + esc(p.conflicts.join(', ')));
+    if ((p.notVisible || []).length) notes.push('Kalender nicht sichtbar: ' + esc(p.notVisible.join(', ')));
+    var el;
+    if (p.cancel) {
+      el = nexiAdd('<div class="nx-prop nx-out"><h4>Termin absagen' + head + '</h4>' + old +
+        '<div class="small muted nx-from">Google schickt allen Teilnehmenden eine Absage von nexi@nexus-ethica.com.</div>' +
+        '<label class="nx-l">Grund (nur für die Notiz beim Lead, optional)</label><textarea class="nx-f-note" rows="2">' + esc(p.note || '') + '</textarea>' +
+        '<div class="hf-btns"><button class="btn small nx-save" type="button">Termin absagen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    } else {
+      var durs = [15, 30, 45, 60, 90, 120];
+      if (durs.indexOf(Number(p.duration)) === -1) durs.push(Number(p.duration));
+      durs.sort(function (a, b) { return a - b; });
+      el = nexiAdd('<div class="nx-prop nx-out"><h4>Termin ändern' + head + '</h4>' + old + chg +
+        '<div class="small muted nx-from">Google benachrichtigt alle Teilnehmenden über die Änderung.</div>' +
+        '<label class="nx-l">Titel</label><input class="nx-f-title" type="text" value="' + esc(p.title || '') + '">' +
+        '<div class="row2"><div><label class="nx-l">Datum</label><input class="nx-f-date" type="date" value="' + esc(p.date || '') + '"></div>' +
+        '<div><label class="nx-l">Beginn</label><input class="nx-f-time" type="time" step="300" value="' + esc(p.time || '') + '"></div></div>' +
+        '<div class="row2"><div><label class="nx-l">Dauer</label><select class="nx-f-dur">' + durs.map(function (d) {
+          return '<option value="' + d + '"' + (d === Number(p.duration) ? ' selected' : '') + '>' + d + ' Min.</option>';
+        }).join('') + '</select></div>' +
+        '<label class="nx-chk"><input class="nx-f-meet" type="checkbox"' + (p.meet ? ' checked' : '') + '> Google-Meet-Link</label></div>' +
+        '<label class="nx-l">Teilnehmende</label><input class="nx-f-att" type="text" inputmode="email" autocomplete="off" value="' + esc((p.attendees || []).join(', ')) + '">' +
+        '<label class="nx-l">Ort (optional)</label><input class="nx-f-loc" type="text" value="' + esc(p.location || '') + '">' +
+        '<label class="nx-l">Grund (kommt in die Terminbeschreibung, optional)</label><textarea class="nx-f-note" rows="2">' + esc(p.note || '') + '</textarea>' +
+        (notes.length ? '<div class="nx-warn">' + notes.join('<br>') + '</div>' : '') +
+        '<div class="hf-btns"><button class="btn small nx-save" type="button">Änderung speichern und benachrichtigen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    }
+    nexiDropBtn(el, p.cancel ? 'Terminabsage' : 'Terminänderung');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this, label0 = btn.textContent;
+      var input = { eventId: p.eventId, cancel: !!p.cancel, note: el.querySelector('.nx-f-note').value.trim(), leadId: p.leadId || '' };
+      if (!p.cancel) {
+        input.title = el.querySelector('.nx-f-title').value.trim();
+        input.date = el.querySelector('.nx-f-date').value; input.time = el.querySelector('.nx-f-time').value;
+        input.duration = Number(el.querySelector('.nx-f-dur').value); input.meet = el.querySelector('.nx-f-meet').checked;
+        input.attendees = el.querySelector('.nx-f-att').value; input.location = el.querySelector('.nx-f-loc').value.trim();
+        if (!input.title) { el.querySelector('.nx-f-title').focus(); return; }
+        if (!input.date) { el.querySelector('.nx-f-date').focus(); return; }
+        if (!input.time) { el.querySelector('.nx-f-time').focus(); return; }
+        input.start = input.date + 'T' + input.time;
+      }
+      btn.disabled = true; btn.textContent = p.cancel ? 'Sage ab …' : 'Speichere …';
+      call('nexiChangeMeeting', [input]).then(function (r) {
+        var msg = r.cancelled ? '✓ Termin abgesagt: ' + esc(r.label) : '✓ Termin geändert: ' + esc(r.label);
+        nexiLock(el, '<div class="done">' + msg + '</div>' +
+          (r.meetLink && !r.cancelled ? '<div class="small"><a href="' + esc(nexiUrl(r.meetLink)) + '" target="_blank" rel="noopener noreferrer">Meet-Link öffnen</a></div>' : ''));
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: ' + (r.cancelled ? 'Termin abgesagt' : 'Termin geändert (' + (r.changes || []).map(function (c) { return c.field; }).join(', ') + ')') +
+          ': „' + (r.title || p.oldTitle) + '“, ' + r.label + '; Google hat die Teilnehmenden benachrichtigt' + (r.noteSaved ? '; Notiz beim Lead angelegt' : '') + '.]' });
+        toast(r.cancelled ? 'Termin abgesagt' : 'Termin geändert');
+        nexiAfterOut(r.noteSaved ? r.leadId : '');
+      }).catch(function (e) { btn.disabled = false; btn.textContent = label0; if (!e.auth) toast(e.message); });
     });
   }
 
