@@ -1564,6 +1564,8 @@
   }
 
   function nexiProposal(p) {
+    if (p.type === 'nexmail') return nexiMailDraft(p);
+    if (p.type === 'meeting') return nexiMeetingDraft(p);
     if (p.type === 'mail') return nexiMailTo(p.to);
     if (p.type === 'hiddenfact') return nexiHfProposal(p);
     if (p.type === 'deepsearch') return nexiDsOffer(p);
@@ -1627,6 +1629,95 @@
         toast(p.type === 'note' ? 'Notiz gespeichert' : 'Aufgabe angelegt');
         nexiAfterSave(p, saved);
       }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+    });
+  }
+
+  // H15: Nexi sendet aus seinem eigenen Postfach (nexi@) bzw. legt Termine in seinem Kalender an – erst nach Tippen.
+  function nexiLock(el, msg) {
+    Array.prototype.forEach.call(el.querySelectorAll('textarea,input,select,button'), function (f) { f.disabled = true; });
+    var b = el.querySelector('.hf-btns'); if (b) b.outerHTML = msg;
+  }
+  function nexiDropBtn(el, kind) {
+    el.querySelector('.nx-drop').addEventListener('click', function () {
+      el.classList.add('discarded');
+      nexiLock(el, '<div class="small muted">Verworfen</div>');
+      NX.hist.push({ role: 'user', text: '[Hinweis der App: Der Nutzer hat den Entwurf verworfen: ' + kind + '.]' });
+    });
+  }
+  function nexiAfterOut(leadId) {
+    if (!leadId) return;
+    var row = S.leads.filter(function (x) { return x.ID === leadId; })[0];
+    if (row) { row.commentsCount = (row.commentsCount || 0) + 1; row.UpdatedAt = new Date().toISOString(); row.InteractionStatus = 'hot'; renderLeads(); }
+    nexiRefreshLead(leadId);
+  }
+  function nexiMailDraft(p) {
+    var el = nexiAdd('<div class="nx-prop nx-out"><h4>E-Mail von Nexi' + (p.leadName ? ' · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') : '') + '</h4>' +
+      '<div class="small muted nx-from">Von ' + esc(p.from || 'nexi@nexus-ethica.com') + ' · Antworten gehen an Nexi, du bist in Kopie.</div>' +
+      '<label class="nx-l">An</label><input class="nx-f-to" type="text" inputmode="email" autocomplete="off" value="' + esc((p.to || []).join(', ')) + '">' +
+      '<label class="nx-l">Kopie</label><input class="nx-f-cc" type="text" inputmode="email" autocomplete="off" value="' + esc((p.cc || []).join(', ')) + '">' +
+      '<label class="nx-l">Betreff</label><input class="nx-f-subj" type="text" value="' + esc(p.subject || '') + '">' +
+      '<label class="nx-l">Text</label><textarea class="nx-f-body" rows="9">' + esc(p.body || '') + '</textarea>' +
+      '<div class="nx-sig small muted">' + esc(p.signature || '') + '</div>' +
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">Senden</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, 'E-Mail');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this;
+      var input = { to: el.querySelector('.nx-f-to').value, cc: el.querySelector('.nx-f-cc').value, subject: el.querySelector('.nx-f-subj').value.trim(),
+        body: el.querySelector('.nx-f-body').value.trim(), language: p.language || 'de', leadId: p.leadId || '' };
+      if (!input.to.trim()) { el.querySelector('.nx-f-to').focus(); return; }
+      if (!input.subject) { el.querySelector('.nx-f-subj').focus(); return; }
+      if (!input.body) { el.querySelector('.nx-f-body').focus(); return; }
+      btn.disabled = true; btn.textContent = 'Sende …';
+      call('nexiSendMail', [input]).then(function (r) {
+        nexiLock(el, '<div class="done">✓ Gesendet an ' + esc((r.to || []).join(', ')) + '</div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Nexi hat die E-Mail gesendet an ' + (r.to || []).join(', ') + (r.cc && r.cc.length ? ' (Kopie ' + r.cc.join(', ') + ')' : '') +
+          ', Betreff „' + input.subject + '“' + (r.noteSaved ? '; Notiz beim Lead angelegt' : '') + '.]' });
+        toast('E-Mail gesendet');
+        nexiAfterOut(r.noteSaved ? r.leadId : '');
+      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Senden'; if (!e.auth) toast(e.message); });
+    });
+  }
+  function nexiMeetingDraft(p) {
+    var durs = [15, 30, 45, 60, 90, 120];
+    if (durs.indexOf(Number(p.duration)) === -1) durs.push(Number(p.duration));
+    durs.sort(function (a, b) { return a - b; });
+    var notes = [];
+    if (p.warning) notes.push('⚠️ ' + esc(p.warning));
+    if ((p.conflicts || []).length) notes.push('⚠️ Laut Kalender belegt: ' + esc(p.conflicts.join(', ')));
+    if ((p.notVisible || []).length) notes.push('Kalender nicht sichtbar: ' + esc(p.notVisible.join(', ')));
+    var el = nexiAdd('<div class="nx-prop nx-out"><h4>Termin' + (p.leadName ? ' · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') : '') + '</h4>' +
+      '<div class="small muted nx-from">Einladung von ' + esc(p.from || 'nexi@nexus-ethica.com') + ' an alle Teilnehmenden.</div>' +
+      '<label class="nx-l">Titel</label><input class="nx-f-title" type="text" value="' + esc(p.title || '') + '">' +
+      '<div class="row2"><div><label class="nx-l">Datum</label><input class="nx-f-date" type="date" value="' + esc(p.date || '') + '"></div>' +
+      '<div><label class="nx-l">Beginn</label><input class="nx-f-time" type="time" step="300" value="' + esc(p.time || '') + '"></div></div>' +
+      '<div class="row2"><div><label class="nx-l">Dauer</label><select class="nx-f-dur">' + durs.map(function (d) {
+        return '<option value="' + d + '"' + (d === Number(p.duration) ? ' selected' : '') + '>' + d + ' Min.</option>';
+      }).join('') + '</select></div>' +
+      '<label class="nx-chk"><input class="nx-f-meet" type="checkbox"' + (p.meet !== false ? ' checked' : '') + '> Google-Meet-Link</label></div>' +
+      '<label class="nx-l">Teilnehmende</label><input class="nx-f-att" type="text" inputmode="email" autocomplete="off" value="' + esc((p.attendees || []).join(', ')) + '">' +
+      '<label class="nx-l">Ort (optional)</label><input class="nx-f-loc" type="text" value="' + esc(p.location || '') + '">' +
+      '<label class="nx-l">Beschreibung</label><textarea class="nx-f-desc" rows="3">' + esc(p.description || '') + '</textarea>' +
+      (notes.length ? '<div class="nx-warn">' + notes.join('<br>') + '</div>' : '') +
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">Termin anlegen und einladen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, 'Termin');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this;
+      var input = { title: el.querySelector('.nx-f-title').value.trim(), date: el.querySelector('.nx-f-date').value, time: el.querySelector('.nx-f-time').value,
+        duration: Number(el.querySelector('.nx-f-dur').value), meet: el.querySelector('.nx-f-meet').checked, attendees: el.querySelector('.nx-f-att').value,
+        location: el.querySelector('.nx-f-loc').value.trim(), description: el.querySelector('.nx-f-desc').value.trim(), leadId: p.leadId || '' };
+      if (!input.title) { el.querySelector('.nx-f-title').focus(); return; }
+      if (!input.date) { el.querySelector('.nx-f-date').focus(); return; }
+      if (!input.time) { el.querySelector('.nx-f-time').focus(); return; }
+      input.start = input.date + 'T' + input.time;
+      btn.disabled = true; btn.textContent = 'Lege an …';
+      call('nexiCreateMeeting', [input]).then(function (r) {
+        nexiLock(el, '<div class="done">✓ Termin angelegt: ' + esc(r.label) + '</div>' +
+          (r.meetLink ? '<div class="small"><a href="' + esc(nexiUrl(r.meetLink)) + '" target="_blank" rel="noopener noreferrer">Meet-Link öffnen</a></div>' : ''));
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Termin angelegt und Einladungen verschickt: „' + input.title + '“, ' + r.label +
+          ', Teilnehmende ' + (r.attendees || []).join(', ') + (r.meetLink ? ', Meet ' + r.meetLink : '') + (r.noteSaved ? '; Notiz beim Lead angelegt' : '') + '.]' });
+        toast('Termin angelegt');
+        nexiAfterOut(r.noteSaved ? r.leadId : '');
+      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Termin anlegen und einladen'; if (!e.auth) toast(e.message); });
     });
   }
 
