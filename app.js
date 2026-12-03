@@ -1632,7 +1632,7 @@
     });
   }
 
-  // H15: Nexi sendet aus seinem eigenen Postfach (nexi@) bzw. legt Termine in seinem Kalender an – erst nach Tippen.
+  // H20: Nexi sendet aus seinem eigenen Postfach (nexi@) bzw. legt Termine in seinem Kalender an – erst nach Tippen.
   function nexiLock(el, msg) {
     Array.prototype.forEach.call(el.querySelectorAll('textarea,input,select,button'), function (f) { f.disabled = true; });
     var b = el.querySelector('.hf-btns'); if (b) b.outerHTML = msg;
