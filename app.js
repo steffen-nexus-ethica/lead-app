@@ -1686,23 +1686,34 @@
     if (p.warning) notes.push('⚠️ ' + esc(p.warning));
     if ((p.conflicts || []).length) notes.push('⚠️ Laut Kalender belegt: ' + esc(p.conflicts.join(', ')));
     if ((p.notVisible || []).length) notes.push('Kalender nicht sichtbar: ' + esc(p.notVisible.join(', ')));
-    var el = nexiAdd('<div class="nx-prop nx-out"><h4>Termin' + (p.leadName ? ' · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') : '') + '</h4>' +
+    // H20c: Serie (wiederkehrender Termin) – Rhythmus kommt von Nexi, das Ende ist hier änderbar
+    var r = p.repeat, ser = '';
+    if (r) {
+      ser = '<div class="nx-series"><div class="nx-l">Wiederholung</div><div class="nx-ser-lbl">🔁 ' + esc(p.seriesLabel || '') + '</div>' +
+        ((p.seriesDates || []).length ? '<div class="small muted">Erste Termine: ' + esc(p.seriesDates.join(' · ')) + '</div>' : '') +
+        (r.until ? '<label class="nx-l">Letzter Termin spätestens am</label><input class="nx-f-until" type="date" value="' + esc(r.until) + '">'
+          : r.count ? '<label class="nx-l">Anzahl Termine</label><input class="nx-f-count" type="number" inputmode="numeric" min="2" max="260" value="' + esc(String(r.count)) + '">'
+          : '<div class="small"><b>Ohne Ende</b></div>') +
+        ((p.seriesHints || []).length ? '<div class="small muted">' + esc(p.seriesHints.join(' ')) + '</div>' : '') +
+        '<div class="small muted">Feiertage werden nicht ausgelassen. Konflikte geprüft für die ersten 4 Termine.</div></div>';
+    }
+    var el = nexiAdd('<div class="nx-prop nx-out"><h4>' + (r ? 'Terminserie' : 'Termin') + (p.leadName ? ' · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') : '') + '</h4>' +
       '<div class="small muted nx-from">Einladung von ' + esc(p.from || 'nexi@nexus-ethica.com') + ' an alle Teilnehmenden.</div>' +
       '<label class="nx-l">Titel</label><input class="nx-f-title" type="text" value="' + esc(p.title || '') + '">' +
-      '<div class="row2"><div><label class="nx-l">Datum</label><input class="nx-f-date" type="date" value="' + esc(p.date || '') + '"></div>' +
+      '<div class="row2"><div><label class="nx-l">' + (r ? 'Erster Termin' : 'Datum') + '</label><input class="nx-f-date" type="date" value="' + esc(p.date || '') + '"></div>' +
       '<div><label class="nx-l">Beginn</label><input class="nx-f-time" type="time" step="300" value="' + esc(p.time || '') + '"></div></div>' +
       '<div class="row2"><div><label class="nx-l">Dauer</label><select class="nx-f-dur">' + durs.map(function (d) {
         return '<option value="' + d + '"' + (d === Number(p.duration) ? ' selected' : '') + '>' + d + ' Min.</option>';
       }).join('') + '</select></div>' +
-      '<label class="nx-chk"><input class="nx-f-meet" type="checkbox"' + (p.meet !== false ? ' checked' : '') + '> Google-Meet-Link</label></div>' +
+      '<label class="nx-chk"><input class="nx-f-meet" type="checkbox"' + (p.meet !== false ? ' checked' : '') + '> Google-Meet-Link</label></div>' + ser +
       '<label class="nx-l">Teilnehmende</label><input class="nx-f-att" type="text" inputmode="email" autocomplete="off" value="' + esc((p.attendees || []).join(', ')) + '">' +
       '<label class="nx-l">Ort (optional)</label><input class="nx-f-loc" type="text" value="' + esc(p.location || '') + '">' +
       '<label class="nx-l">Beschreibung</label><textarea class="nx-f-desc" rows="3">' + esc(p.description || '') + '</textarea>' +
       (notes.length ? '<div class="nx-warn">' + notes.join('<br>') + '</div>' : '') +
-      '<div class="hf-btns"><button class="btn small nx-save" type="button">Termin anlegen und einladen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
-    nexiDropBtn(el, 'Termin');
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">' + (r ? 'Serie anlegen und einladen' : 'Termin anlegen und einladen') + '</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, r ? 'Terminserie' : 'Termin');
     el.querySelector('.nx-save').addEventListener('click', function () {
-      var btn = this;
+      var btn = this, label0 = btn.textContent;
       var input = { title: el.querySelector('.nx-f-title').value.trim(), date: el.querySelector('.nx-f-date').value, time: el.querySelector('.nx-f-time').value,
         duration: Number(el.querySelector('.nx-f-dur').value), meet: el.querySelector('.nx-f-meet').checked, attendees: el.querySelector('.nx-f-att').value,
         location: el.querySelector('.nx-f-loc').value.trim(), description: el.querySelector('.nx-f-desc').value.trim(), leadId: p.leadId || '' };
@@ -1710,21 +1721,32 @@
       if (!input.date) { el.querySelector('.nx-f-date').focus(); return; }
       if (!input.time) { el.querySelector('.nx-f-time').focus(); return; }
       input.start = input.date + 'T' + input.time;
+      if (r) {
+        input.repeat = JSON.parse(JSON.stringify(r));
+        var fu = el.querySelector('.nx-f-until'), fc = el.querySelector('.nx-f-count');
+        if (fu) { if (!fu.value) { fu.focus(); return; } input.repeat.until = fu.value; }
+        if (fc) { var cnt = parseInt(fc.value, 10); if (!(cnt >= 2 && cnt <= 260)) { fc.focus(); return; } input.repeat.count = cnt; }
+      }
       btn.disabled = true; btn.textContent = 'Lege an …';
-      call('nexiCreateMeeting', [input]).then(function (r) {
-        nexiLock(el, '<div class="done">✓ Termin angelegt: ' + esc(r.label) + '</div>' +
-          (r.meetLink ? '<div class="small"><a href="' + esc(nexiUrl(r.meetLink)) + '" target="_blank" rel="noopener noreferrer">Meet-Link öffnen</a></div>' : ''));
-        NX.hist.push({ role: 'user', text: '[Hinweis der App: Termin angelegt und Einladungen verschickt: „' + input.title + '“, ' + r.label +
-          ', Teilnehmende ' + (r.attendees || []).join(', ') + (r.meetLink ? ', Meet ' + r.meetLink : '') + (r.noteSaved ? '; Notiz beim Lead angelegt' : '') + '.]' });
-        toast('Termin angelegt');
-        nexiAfterOut(r.noteSaved ? r.leadId : '');
-      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Termin anlegen und einladen'; if (!e.auth) toast(e.message); });
+      call('nexiCreateMeeting', [input]).then(function (res) {
+        nexiLock(el, '<div class="done">✓ ' + (res.series ? 'Serie angelegt: ' + esc(res.seriesLabel) : 'Termin angelegt: ' + esc(res.label)) + '</div>' +
+          (res.meetLink ? '<div class="small"><a href="' + esc(nexiUrl(res.meetLink)) + '" target="_blank" rel="noopener noreferrer">Meet-Link öffnen</a></div>' : ''));
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: ' + (res.series ? 'Terminserie angelegt und Einladungen verschickt: „' + input.title + '“, ' + res.seriesLabel
+          : 'Termin angelegt und Einladungen verschickt: „' + input.title + '“, ' + res.label) +
+          ', Teilnehmende ' + (res.attendees || []).join(', ') + (res.meetLink ? ', Meet ' + res.meetLink : '') + (res.noteSaved ? '; Notiz beim Lead angelegt' : '') + '.]' });
+        toast(res.series ? 'Serie angelegt' : 'Termin angelegt');
+        nexiAfterOut(res.noteSaved ? res.leadId : '');
+      }).catch(function (e) { btn.disabled = false; btn.textContent = label0; if (!e.auth) toast(e.message); });
     });
   }
 
   // H20b: von Nexi angelegten Termin ändern oder absagen (Karte „alt → neu“, erst nach Tippen)
   function nexiMeetingChange(p) {
     var head = (p.leadName ? ' · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') : '');
+    // H20c: Umfang bei Serien – nur dieser Termin oder ganze Serie
+    var series = p.scope === 'series', one = p.scope === 'single';
+    var scopeTag = series ? '<div class="nx-scope">🔁 Ganze Serie</div>' : (one ? '<div class="nx-scope">Nur dieser Termin der Serie</div>' : '');
+    var what = series ? 'Serie' : (one ? 'Termin der Serie' : 'Termin');
     var old = '<div class="nx-old"><div class="nx-l">Bisher</div><div><b>' + esc(p.oldTitle || '') + '</b></div><div>' + esc(p.oldLabel || '') + '</div>' +
       '<div class="small muted">' + esc((p.oldAttendees || []).join(', ')) + (p.requestedByName ? ' · beauftragt von ' + esc(p.requestedByName) : '') + '</div></div>';
     var chg = (p.changes || []).length ? '<div class="nx-chglist">' + p.changes.map(function (c) {
@@ -1736,19 +1758,25 @@
     if ((p.notVisible || []).length) notes.push('Kalender nicht sichtbar: ' + esc(p.notVisible.join(', ')));
     var el;
     if (p.cancel) {
-      el = nexiAdd('<div class="nx-prop nx-out"><h4>Termin absagen' + head + '</h4>' + old +
+      el = nexiAdd('<div class="nx-prop nx-out"><h4>' + what + ' absagen' + head + '</h4>' + scopeTag + old +
         '<div class="small muted nx-from">Google schickt allen Teilnehmenden eine Absage von nexi@nexus-ethica.com.</div>' +
+        (p.cancelHint ? '<div class="nx-warn">' + esc(p.cancelHint) + '</div>' : '') +
         '<label class="nx-l">Grund (nur für die Notiz beim Lead, optional)</label><textarea class="nx-f-note" rows="2">' + esc(p.note || '') + '</textarea>' +
-        '<div class="hf-btns"><button class="btn small nx-save" type="button">Termin absagen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+        '<div class="hf-btns"><button class="btn small nx-save" type="button">' + (series ? 'Ganze Serie absagen' : 'Termin absagen') + '</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
     } else {
       var durs = [15, 30, 45, 60, 90, 120];
       if (durs.indexOf(Number(p.duration)) === -1) durs.push(Number(p.duration));
       durs.sort(function (a, b) { return a - b; });
-      el = nexiAdd('<div class="nx-prop nx-out"><h4>Termin ändern' + head + '</h4>' + old + chg +
+      el = nexiAdd('<div class="nx-prop nx-out"><h4>' + what + ' ändern' + head + '</h4>' + scopeTag + old + chg +
+        (p.seriesLabel && !series && !one ? '<div class="nx-series"><div class="nx-l">Wird zur Serie</div><div class="nx-ser-lbl">🔁 ' + esc(p.seriesLabel) + '</div>' +
+          '<div class="small muted">Feiertage werden nicht ausgelassen. Konflikte geprüft für die ersten 4 Termine.</div></div>' : '') +
+        ((p.seriesHints || []).length ? '<div class="small muted">' + esc(p.seriesHints.join(' ')) + '</div>' : '') +
         '<div class="small muted nx-from">Google benachrichtigt alle Teilnehmenden über die Änderung.</div>' +
         '<label class="nx-l">Titel</label><input class="nx-f-title" type="text" value="' + esc(p.title || '') + '">' +
-        '<div class="row2"><div><label class="nx-l">Datum</label><input class="nx-f-date" type="date" value="' + esc(p.date || '') + '"></div>' +
-        '<div><label class="nx-l">Beginn</label><input class="nx-f-time" type="time" step="300" value="' + esc(p.time || '') + '"></div></div>' +
+        (series
+          ? '<input class="nx-f-date" type="hidden" value="' + esc(p.date || '') + '"><label class="nx-l">Uhrzeit (alle Termine)</label><input class="nx-f-time" type="time" step="300" value="' + esc(p.time || '') + '">'
+          : '<div class="row2"><div><label class="nx-l">Datum</label><input class="nx-f-date" type="date" value="' + esc(p.date || '') + '"></div>' +
+            '<div><label class="nx-l">Beginn</label><input class="nx-f-time" type="time" step="300" value="' + esc(p.time || '') + '"></div></div>') +
         '<div class="row2"><div><label class="nx-l">Dauer</label><select class="nx-f-dur">' + durs.map(function (d) {
           return '<option value="' + d + '"' + (d === Number(p.duration) ? ' selected' : '') + '>' + d + ' Min.</option>';
         }).join('') + '</select></div>' +
@@ -1757,12 +1785,13 @@
         '<label class="nx-l">Ort (optional)</label><input class="nx-f-loc" type="text" value="' + esc(p.location || '') + '">' +
         '<label class="nx-l">Grund (kommt in die Terminbeschreibung, optional)</label><textarea class="nx-f-note" rows="2">' + esc(p.note || '') + '</textarea>' +
         (notes.length ? '<div class="nx-warn">' + notes.join('<br>') + '</div>' : '') +
-        '<div class="hf-btns"><button class="btn small nx-save" type="button">Änderung speichern und benachrichtigen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+        '<div class="hf-btns"><button class="btn small nx-save" type="button">' + (series ? 'Serie ändern und benachrichtigen' : 'Änderung speichern und benachrichtigen') + '</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
     }
-    nexiDropBtn(el, p.cancel ? 'Terminabsage' : 'Terminänderung');
+    nexiDropBtn(el, (p.cancel ? 'Absage' : 'Änderung') + (series ? ' der ganzen Serie' : (one ? ' eines Termins der Serie' : ' des Termins')));
     el.querySelector('.nx-save').addEventListener('click', function () {
       var btn = this, label0 = btn.textContent;
-      var input = { eventId: p.eventId, cancel: !!p.cancel, note: el.querySelector('.nx-f-note').value.trim(), leadId: p.leadId || '' };
+      var input = { eventId: p.eventId, cancel: !!p.cancel, note: el.querySelector('.nx-f-note').value.trim(), leadId: p.leadId || '',
+        scope: p.scope || '', repeat: p.repeat || null, endSeriesOn: p.endSeriesOn || '' };
       if (!p.cancel) {
         input.title = el.querySelector('.nx-f-title').value.trim();
         input.date = el.querySelector('.nx-f-date').value; input.time = el.querySelector('.nx-f-time').value;
@@ -1775,12 +1804,12 @@
       }
       btn.disabled = true; btn.textContent = p.cancel ? 'Sage ab …' : 'Speichere …';
       call('nexiChangeMeeting', [input]).then(function (r) {
-        var msg = r.cancelled ? '✓ Termin abgesagt: ' + esc(r.label) : '✓ Termin geändert: ' + esc(r.label);
+        var msg = (r.cancelled ? '✓ ' + what + ' abgesagt: ' : '✓ ' + what + ' geändert: ') + esc(r.label);
         nexiLock(el, '<div class="done">' + msg + '</div>' +
           (r.meetLink && !r.cancelled ? '<div class="small"><a href="' + esc(nexiUrl(r.meetLink)) + '" target="_blank" rel="noopener noreferrer">Meet-Link öffnen</a></div>' : ''));
-        NX.hist.push({ role: 'user', text: '[Hinweis der App: ' + (r.cancelled ? 'Termin abgesagt' : 'Termin geändert (' + (r.changes || []).map(function (c) { return c.field; }).join(', ') + ')') +
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: ' + (r.cancelled ? what + ' abgesagt' : what + ' geändert (' + (r.changes || []).map(function (c) { return c.field; }).join(', ') + ')') +
           ': „' + (r.title || p.oldTitle) + '“, ' + r.label + '; Google hat die Teilnehmenden benachrichtigt' + (r.noteSaved ? '; Notiz beim Lead angelegt' : '') + '.]' });
-        toast(r.cancelled ? 'Termin abgesagt' : 'Termin geändert');
+        toast(what + (r.cancelled ? ' abgesagt' : ' geändert'));
         nexiAfterOut(r.noteSaved ? r.leadId : '');
       }).catch(function (e) { btn.disabled = false; btn.textContent = label0; if (!e.auth) toast(e.message); });
     });
