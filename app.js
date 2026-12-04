@@ -1571,6 +1571,7 @@
     if (p.type === 'hiddenfact') return nexiHfProposal(p);
     if (p.type === 'deepsearch') return nexiDsOffer(p);
     if (p.type === 'deepsearch_start') return nexiDeepSearch(p.question, p.mode, p.leadId, p.leadName, p.costs);
+    if (p.type === 'taskdone') return nexiTaskDone(p);
     var el;
     if (p.type === 'note') {
       el = nexiAdd('<div class="nx-prop"><h4>Notiz für ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
@@ -1629,6 +1630,28 @@
         NX.hist.push({ role: 'user', text: '[Hinweis der App: ' + (p.type === 'note' ? 'Notiz bei ' + p.leadName : 'Aufgabe') + ' wurde gespeichert: „' + text + '“]' });
         toast(p.type === 'note' ? 'Notiz gespeichert' : 'Aufgabe angelegt');
         nexiAfterSave(p, saved);
+      }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+    });
+  }
+
+  // H21 (04.12.2026): Aufgabe abhaken bzw. wieder öffnen – Karte, gespeichert erst nach Tippen.
+  function nexiTaskDone(p) {
+    var due = p.deadline ? ' · fällig ' + p.deadline.split('-').reverse().join('.') : '';
+    var el = nexiAdd('<div class="nx-prop"><h4>' + (p.done ? 'Aufgabe erledigt?' : 'Aufgabe wieder öffnen?') +
+      ((p.leads || []).length ? ' · ' + esc(p.leads.map(function (l) { return l.name; }).join(', ')) : '') + '</h4>' +
+      '<div>' + esc(p.text) + '</div>' +
+      '<div class="small muted">' + esc(p.assignedTo || '') + esc(due) + '</div>' +
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">' + (p.done ? '✓ Erledigt' : 'Wieder öffnen') + '</button>' +
+      '<button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, p.done ? 'Aufgabe abhaken' : 'Aufgabe wieder öffnen');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this; btn.disabled = true;
+      call('setTaskStatus', [p.taskId, p.done]).then(function () {
+        nexiLock(el, '<div class="done">' + (p.done ? '✓ Erledigt' : '✓ Wieder offen') + '</div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Aufgabe „' + p.text + '“ wurde ' + (p.done ? 'als erledigt abgehakt' : 'wieder geöffnet') + '.]' });
+        toast(p.done ? 'Aufgabe erledigt' : 'Aufgabe wieder offen');
+        if (S.tasks) S.tasks.forEach(function (t) { if (String(t.ID) === p.taskId) t.Status = p.done ? 'Done' : 'Open'; });
+        nexiAfterSave(p);
       }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
     });
   }
