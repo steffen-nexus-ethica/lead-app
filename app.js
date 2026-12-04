@@ -1572,6 +1572,8 @@
     if (p.type === 'deepsearch') return nexiDsOffer(p);
     if (p.type === 'deepsearch_start') return nexiDeepSearch(p.question, p.mode, p.leadId, p.leadName, p.costs);
     if (p.type === 'taskdone') return nexiTaskDone(p);
+    if (p.type === 'nexreply') return nexiReplyDraft(p);
+    if (p.type === 'nextrash') return nexiTrashCard(p);
     var el;
     if (p.type === 'note') {
       el = nexiAdd('<div class="nx-prop"><h4>Notiz für ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
@@ -1699,6 +1701,50 @@
         toast('E-Mail gesendet');
         nexiAfterOut(r.noteSaved ? r.leadId : '');
       }).catch(function (e) { btn.disabled = false; btn.textContent = 'Senden'; if (!e.auth) toast(e.message); });
+    });
+  }
+  // H22 (04.12.2026): Antwort im Verlauf aus Nexis Postfach – Empfänger wie bei „Allen antworten“, Senden erst nach Tippen.
+  function nexiReplyDraft(p) {
+    var el = nexiAdd('<div class="nx-prop nx-out"><h4>Antwort von Nexi' + (p.leadName ? ' · ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') : '') + '</h4>' +
+      '<div class="small muted nx-from">Im Verlauf „' + esc(p.subject || '') + '“ · auf die Mail von ' + esc((p.inReplyTo && p.inReplyTo.from) || '') +
+        ((p.inReplyTo && p.inReplyTo.date) ? ' vom ' + esc(p.inReplyTo.date) : '') + '</div>' +
+      '<label class="nx-l">An (' + (p.replyAll ? 'allen antworten' : 'nur Absender') + ')</label><div class="nx-ro">' + esc((p.to || []).join(', ')) + '</div>' +
+      '<label class="nx-l">Kopie</label><input class="nx-f-cc" type="text" inputmode="email" autocomplete="off" value="' + esc((p.cc || []).join(', ')) + '">' +
+      '<label class="nx-l">Text</label><textarea class="nx-f-body" rows="9">' + esc(p.body || '') + '</textarea>' +
+      '<div class="nx-sig small muted">' + esc(p.signature || '') + '</div>' +
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">Senden</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, 'Antwort');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this;
+      var input = { threadId: p.threadId, replyAll: p.replyAll, cc: el.querySelector('.nx-f-cc').value,
+        body: el.querySelector('.nx-f-body').value.trim(), language: p.language || 'de', leadId: p.leadId || '' };
+      if (!input.body) { el.querySelector('.nx-f-body').focus(); return; }
+      btn.disabled = true; btn.textContent = 'Sende …';
+      call('nexiReplyMail', [input]).then(function (r) {
+        nexiLock(el, '<div class="done">✓ Antwort gesendet an ' + esc((r.to || []).join(', ')) + '</div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Nexi hat im Verlauf „' + (r.subject || p.subject) + '“ geantwortet an ' + (r.to || []).join(', ') +
+          (r.noteSaved ? '; Notiz beim Lead angelegt' : '') + '.]' });
+        toast('Antwort gesendet');
+        nexiAfterOut(r.noteSaved ? r.leadId : '');
+      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Senden'; if (!e.auth) toast(e.message); });
+    });
+  }
+  // H22: Mail oder Verlauf in den Papierkorb (30 Tage wiederherstellbar) – erst nach Tippen.
+  function nexiTrashCard(p) {
+    var what = p.scope === 'message' ? 'Diese Nachricht' : (p.messages > 1 ? 'Diesen Verlauf (' + p.messages + ' Nachrichten)' : 'Diese E-Mail');
+    var el = nexiAdd('<div class="nx-prop"><h4>In den Papierkorb?</h4>' +
+      '<div><b>' + esc(p.subject || '') + '</b></div>' +
+      '<div class="small muted">' + esc(p.from || '') + (p.date ? ' · ' + esc(p.date) : '') + '</div>' +
+      '<div class="small muted">' + what + ' wird in Nexis Papierkorb gelegt und ist dort 30 Tage wiederherstellbar.</div>' +
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">In den Papierkorb</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, 'Papierkorb');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this; btn.disabled = true;
+      call('nexiTrashMail', [{ threadId: p.threadId, messageId: p.messageId || '' }]).then(function () {
+        nexiLock(el, '<div class="done">✓ Im Papierkorb</div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: ' + (p.scope === 'message' ? 'Nachricht' : 'Verlauf') + ' „' + p.subject + '“ liegt jetzt im Papierkorb.]' });
+        toast('In den Papierkorb gelegt');
+      }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
     });
   }
   function nexiMeetingDraft(p) {
