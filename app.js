@@ -2351,8 +2351,8 @@
     });
   }
 
-  function openPush(id) {
-    if (!id || pushOpened[id]) return;
+  function openPush(id, again) {
+    if (!id || (pushOpened[id] && !again)) return;
     pushOpened[id] = true;
     call('pushMessage', [id]).then(function (m) {
       // Neues Gespräch, das mit Nexis Nachricht beginnt.
@@ -2431,7 +2431,7 @@
     }
     $('pushPrefs').innerHTML =
       '<div class="card push-group"><h3>Sofort</h3>' + st.labels.filter(function (p) { return p.group === 'now'; }).map(row).join('') + '</div>' +
-      '<div class="card push-group"><h3>Morgengruß</h3>' + st.labels.filter(function (p) { return p.group === 'morning'; }).map(row).join('') + '</div>' +
+      '<div class="card push-group"><h3>Morning Briefing</h3>' + st.labels.filter(function (p) { return p.group === 'morning'; }).map(row).join('') + '</div>' +
       '<div class="small muted" style="padding:0 4px">Die Auswahl gilt für alle deine Geräte. Was du selbst anlegst, meldet dir Nexi nicht.</div>';
   }
   $('pushPrefs').addEventListener('click', function (ev) {
@@ -2441,6 +2441,70 @@
     if (key === 'morning') Array.prototype.forEach.call(document.querySelectorAll('#pushPrefs .push-row.sub'), function (r) { r.classList.toggle('off', !val); });
     var change = {}; change[key] = val;
     call('pushSaveSettings', [change]).catch(function (e) { b.classList.toggle('on', !val); if (!e.auth) toast(e.message); });
+  });
+
+  // ------------------------------------------------------------------ Morning Briefing (H23, seit 07.12.2026)
+  // Letzte 5 Briefings (Antippen öffnet sie im Chat mit Nexi, mit den Antwortvorschlägen) und das Briefing-Profil,
+  // das Nexi im Chat lernt (Wünsche, Websuche-Themen, Zeitplan) – einzeln löschbar oder komplett zurücksetzbar.
+  var BRIEF_WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  $('openBrief').addEventListener('click', function () {
+    $('menu').classList.add('hidden');
+    $('briefList').innerHTML = '<div class="small muted">Lade …</div>'; $('briefProfile').innerHTML = '';
+    openSheet('briefSheet');
+    call('briefings').then(renderBrief).catch(function (e) { if (!e.auth) $('briefList').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  });
+  function renderBrief(r) {
+    r = r || {};
+    var list = r.briefings || [];
+    $('briefList').innerHTML = list.length ? list.map(function (b) {
+      var d = new Date(b.day + 'T12:00:00');
+      var dd = isNaN(d) ? '' : d.getDate() + '.' + (d.getMonth() + 1) + '.';
+      return '<button class="brief-item" type="button" data-brief="' + esc(b.id) + '">' +
+        '<div class="d"><span>' + (isNaN(d) ? '' : BRIEF_WD[d.getDay()]) + '</span><b>' + esc(dd) + '</b></div>' +
+        '<div class="t">' + (b.opened ? '' : '<span class="new">Neu</span>') + esc(b.teaser) + '</div></button>';
+    }).join('') : '<div class="card" style="padding:14px"><div class="small muted">Noch keine Briefings. Das erste kommt zu deiner Briefing-Zeit, sobald Mitteilungen auf deinem Handy an sind.</div></div>';
+    var p = r.profile;
+    if (!p) { $('briefProfile').innerHTML = ''; return; }
+    var rows = [];
+    rows.push('<div class="brief-row"><span>🕖 ' + esc(p.schedule.label) + '</span></div>');
+    (p.web_topics || []).forEach(function (w) {
+      rows.push('<div class="brief-row"><span>🔎 ' + esc(w.topic) + (w.until ? ' <span class="muted">(bis ' + esc(w.until.slice(8, 10) + '.' + w.until.slice(5, 7) + '.') + ')</span>' : '') +
+        (w.thorough ? ' <span class="muted">· gründlich</span>' : '') + '</span>' +
+        '<button class="x" type="button" data-bdel="web" data-id="' + esc(w.id) + '" aria-label="Entfernen">✕</button></div>');
+    });
+    (p.wishes || []).forEach(function (w) {
+      rows.push('<div class="brief-row"><span>' + esc(w.text) + '</span>' +
+        '<button class="x" type="button" data-bdel="wish" data-id="' + esc(w.id) + '" aria-label="Entfernen">✕</button></div>');
+    });
+    var off = (p.blocks || []).filter(function (b) { return !b.on; });
+    if (off.length) rows.push('<div class="brief-row"><span class="muted">Ausgeblendet: ' + esc(off.map(function (b) { return b.label; }).join(', ')) + '</span></div>');
+    $('briefProfile').innerHTML = '<div class="brief-h">Was Nexi über deine Wünsche weiß</div>' +
+      '<div class="card push-group">' + rows.join('') + '</div>' +
+      '<div class="small muted" style="padding:0 4px 10px">' + (p.learning_phase ?
+        'Ich lerne gerade noch: In den ersten drei Wochen stelle ich dir in jedem Briefing eine kurze Frage.' :
+        'Dein Profil steht. Ich frage nur noch, wenn mir etwas auffällt.') +
+      ' Bausteine schaltest du unter „Mitteilungen von Nexi“ ein und aus.</div>' +
+      '<button class="btn small ghost" id="briefReset" type="button">Profil auf Anfang zurücksetzen</button>';
+  }
+  $('briefList').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-brief]'); if (!b) return;
+    var n = b.querySelector('.new'); if (n) n.remove();
+    openPush(b.getAttribute('data-brief'), true);
+  });
+  $('briefProfile').addEventListener('click', function (ev) {
+    var x = ev.target.closest('[data-bdel]');
+    if (x) {
+      x.disabled = true;
+      call('briefingProfileDelete', [x.getAttribute('data-bdel'), x.getAttribute('data-id')]).then(function (r) { renderBrief(r); toast('Entfernt'); })
+        .catch(function (e) { x.disabled = false; if (!e.auth) toast(e.message); });
+      return;
+    }
+    if (ev.target.id === 'briefReset') {
+      if (!window.confirm('Alles, was Nexi über dein Briefing gelernt hat, löschen und Zeit wieder auf Mo–Fr 7 Uhr setzen?')) return;
+      ev.target.disabled = true;
+      call('briefingProfileReset').then(function (r) { renderBrief(r); toast('Profil zurückgesetzt'); })
+        .catch(function (e) { ev.target.disabled = false; if (!e.auth) toast(e.message); });
+    }
   });
 
   // Vollbild-Ansichten mit Zurück-Taste (Android) bzw. Wischgeste
