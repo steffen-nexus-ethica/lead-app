@@ -1574,6 +1574,8 @@
     if (p.type === 'taskdone') return nexiTaskDone(p);
     if (p.type === 'nexreply') return nexiReplyDraft(p);
     if (p.type === 'nextrash') return nexiTrashCard(p);
+    if (p.type === 'booklink') return nexiBookLink(p);
+    if (p.type === 'newlead') return nexiNewLead(p);
     var el;
     if (p.type === 'note') {
       el = nexiAdd('<div class="nx-prop"><h4>Notiz für ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
@@ -1654,6 +1656,56 @@
         toast(p.done ? 'Aufgabe erledigt' : 'Aufgabe wieder offen');
         if (S.tasks) S.tasks.forEach(function (t) { if (String(t.ID) === p.taskId) t.Status = p.done ? 'Done' : 'Open'; });
         nexiAfterSave(p);
+      }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
+    });
+  }
+
+  // H24 (08.12.2026): Buchungslink (öffentlich oder persönlich) mit Kopieren/Teilen.
+  function nexiBookLink(p) {
+    var el = nexiAdd('<div class="nx-prop nx-out"><h4>' + (p.personal ? 'Persönlicher Buchungslink' : 'Öffentlicher Buchungslink') +
+      (p.guestName ? ' · für ' + esc(p.guestName) : '') + '</h4>' +
+      '<div class="nx-ro"><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url) + '</a></div>' +
+      '<div class="small muted">' + esc((p.types || []).join(' oder ')) + ' · mit ' + esc((p.hosts || []).join(', ')) +
+      (p.personal ? ' · einmal nutzbar, gültig bis ' + esc(p.validUntil) : ' · dauerhaft gültig') + '</div>' +
+      '<div class="hf-btns"><button class="btn small nx-copy" type="button">Kopieren</button>' +
+      (navigator.share ? '<button class="btn small ghost nx-share" type="button">Teilen</button>' : '') + '</div></div>');
+    el.querySelector('.nx-copy').addEventListener('click', function () {
+      nexiCopy(p.url).then(function () { toast('Link kopiert'); }, function (e) { toast(e.message); });
+    });
+    var sh = el.querySelector('.nx-share');
+    if (sh) sh.addEventListener('click', function () {
+      navigator.share({ title: 'Termin buchen · Nexus Ethica', url: p.url }).catch(function () { /* abgebrochen */ });
+    });
+  }
+
+  // H24: neuer Lead aus dem Chat (z. B. nach einer Buchung) – bearbeitbar, angelegt erst nach Tippen.
+  function nexiNewLead(p) {
+    var l = p.lead || {};
+    function f(cls, label, val, type) {
+      return '<div><label class="nx-l">' + label + '</label><input class="' + cls + '" type="' + (type || 'text') + '" autocomplete="off" value="' + esc(val || '') + '"></div>';
+    }
+    var el = nexiAdd('<div class="nx-prop"><h4>Neuer Lead</h4>' +
+      '<div class="row2">' + f('nl-first', 'Vorname', l.FirstName) + f('nl-last', 'Nachname', l.LastName) + '</div>' +
+      '<div class="row2">' + f('nl-comp', 'Firma', l.Company) + f('nl-pos', 'Position', l.Position) + '</div>' +
+      f('nl-mail', 'E-Mail', l.Email, 'email') +
+      (l.Phone ? f('nl-phone', 'Telefon', l.Phone, 'tel') : '') +
+      '<label class="nx-l">Erste Notiz</label><textarea class="nl-note">' + esc(l.Note || '') + '</textarea>' +
+      '<div class="small muted">Owner: du · Stufe: erste Pipeline-Stufe</div>' +
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">Lead anlegen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, 'Neuer Lead');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var q = function (c) { var x = el.querySelector('.' + c); return x ? x.value.trim() : ''; };
+      var phone = q('nl-phone');
+      var input = { FirstName: q('nl-first'), LastName: q('nl-last'), Company: q('nl-comp'), Position: q('nl-pos'), Email: q('nl-mail'),
+        Phone: phone, PhoneCountry: phone ? phoneCountry(phone) : '', LinkedIn: l.LinkedIn || '', Note: q('nl-note') };
+      if (!input.FirstName && !input.LastName) { toast('Bitte mindestens Vor- oder Nachnamen eingeben.'); return; }
+      var btn = this; btn.disabled = true;
+      call('createLead', [input]).then(function (res) {
+        var name = (input.FirstName + ' ' + input.LastName).trim();
+        nexiLock(el, '<div class="done">✓ Lead angelegt: <a href="#" class="leadlink" data-lead="' + esc(res.ID) + '">' + esc(name) + '</a></div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Lead [[lead:' + res.ID + '|' + name + ']] wurde angelegt.]' });
+        toast('Lead angelegt');
+        loadLeads();
       }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
     });
   }
