@@ -1576,6 +1576,7 @@
     if (p.type === 'nextrash') return nexiTrashCard(p);
     if (p.type === 'booklink') return nexiBookLink(p);
     if (p.type === 'newlead') return nexiNewLead(p);
+    if (p.type === 'availability') return nexiAvailability(p);
     var el;
     if (p.type === 'note') {
       el = nexiAdd('<div class="nx-prop"><h4>Notiz für ' + esc(p.leadName) + (p.company ? ' · ' + esc(p.company) : '') + '</h4>' +
@@ -1675,6 +1676,31 @@
     var sh = el.querySelector('.nx-share');
     if (sh) sh.addEventListener('click', function () {
       navigator.share({ title: 'Termin buchen · Nexus Ethica', url: p.url }).catch(function () { /* abgebrochen */ });
+    });
+  }
+
+  // H25 (14.12.2026): eigene Verfügbarkeit für Buchungslinks und Terminvorschläge – „bisher → neu“, gespeichert erst nach Tippen.
+  function nexiAvailability(p) {
+    var el = nexiAdd('<div class="nx-prop"><h4>Meine Verfügbarkeit · ' + esc(p.timezoneLabel || '') + '</h4>' +
+      (p.changes || []).map(function (c) {
+        return '<div class="nx-chg"><div class="nx-chg-l">' + esc(c.field) + '</div>' +
+          (c.old ? '<div class="nx-chg-old">' + esc(c.old) + '</div>' : '') +
+          (c['new'] ? '<div class="nx-chg-new">→ ' + esc(c['new']) + '</div>' : '<div class="nx-chg-new">→ entfernt</div>') + '</div>';
+      }).join('') +
+      '<details class="small"><summary>Neue Wochenregel ansehen</summary><div class="muted">' + (p.week || []).map(esc).join('<br>') +
+      ((p.blocks || []).length ? '<br><br>Einmalig nicht buchbar:<br>' + p.blocks.map(esc).join('<br>') : '') + '</div></details>' +
+      ((p.affected || []).length ? '<div class="small" style="margin-top:6px">⚠️ Bereits gebucht, bleibt bestehen:<br>' + p.affected.map(esc).join('<br>') + '</div>' : '') +
+      '<div class="small muted">Gilt für deine Buchungslinks und Nexis Terminvorschläge.</div>' +
+      '<div class="hf-btns"><button class="btn small nx-save" type="button">Übernehmen</button><button class="btn small ghost nx-drop" type="button">Verwerfen</button></div></div>');
+    nexiDropBtn(el, 'Verfügbarkeit ändern');
+    el.querySelector('.nx-save').addEventListener('click', function () {
+      var btn = this; btn.disabled = true;
+      call('setAvailability', [p.value || {}]).then(function (r) {
+        nexiLock(el, '<div class="done">✓ Gespeichert</div>');
+        NX.hist.push({ role: 'user', text: '[Hinweis der App: Verfügbarkeit wurde gespeichert: ' + ((r && r.week) || p.week || []).join('; ') +
+          (((r && r.blocks) || []).length ? '; einmalig nicht buchbar: ' + r.blocks.join('; ') : '') + ']' });
+        toast('Verfügbarkeit gespeichert');
+      }).catch(function (e) { btn.disabled = false; if (!e.auth) toast(e.message); });
     });
   }
 
